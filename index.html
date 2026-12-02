@@ -83,6 +83,7 @@ label{display:block;font-size:.9rem;color:var(--mut);margin:10px 2px 6px}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#000c;color:#fff;padding:10px 18px;border-radius:12px;z-index:20;font-weight:700}
 .fx{animation:pop .35s ease}
 @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{border:1px solid var(--line);background:var(--bg2);color:var(--tx);border-radius:999px;padding:9px 13px;font:inherit;font-size:.92rem;font-weight:700;cursor:pointer}.chip.on{background:var(--gold);color:#241500;border-color:var(--gold)}
 .places{display:flex;flex-wrap:wrap;gap:6px}
 .places span{background:var(--bg2);border-radius:9px;padding:4px 9px;font-size:.85rem;color:var(--mut)}
 details summary{cursor:pointer;color:var(--mut);font-size:.9rem;margin:6px 0}
@@ -160,7 +161,7 @@ async function FireDB(cfg){
 const memStore=(()=>{ const m={}; return { getItem:k=>k in m?m[k]:null, setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; })();
 const safeStore=n=>{ try{ const st=window[n]; st.setItem('_t','1'); st.removeItem('_t'); return st; }catch(e){ return memStore; } };
 const IDS = window.FIREBASE_CONFIG ? safeStore('localStorage') : safeStore('sessionStorage');
-const S = { db:null, me:null, code:null, room:null, unsub:null, lock:-1, ui:{}, lastHtml:'' };
+const S = { db:null, me:null, code:null, room:null, unsub:null, lock:-1, ui:{}, lastHtml:'', cfg:{}, marks:{} };
 const rp = () => 'rooms/' + S.code;
 const G = () => S.room && S.room.game;
 const isHost = () => S.room && S.room.host === S.me.id;
@@ -189,9 +190,8 @@ function adv(room, gp, other){
 // إنهاء اللعبة وإضافة النقاط للمجموع
 function finish(room, gp, pts){
   const o = {};
-  // المجموع العام = عدد مرات الفوز (🏆) حتى تكون كل الألعاب متساوية
-  const max = Math.max(0, ...Object.values(pts || {}));
-  if (max > 0) for (const pid in pts) if (pts[pid] === max) o['scores/'+pid] = ((room.scores && room.scores[pid]) || 0) + 1;
+  // نظام نقاط موحّد: نقاط كل لعبة بتنضاف لمجموع السهرة
+  for (const pid in (pts || {})) if (pts[pid]) o['scores/'+pid] = ((room.scores && room.scores[pid]) || 0) + pts[pid];
   return adv(room, Object.assign({ phase:'end', endsAt:null }, gp), o);
 }
 function skipNow(){ S.db.set(`${rp()}/game/endsAt`, S.db.now()-1); }
@@ -220,36 +220,79 @@ function podium(room, pts){
 }
 function endView(room, title, body){
   return `<div class="fx"><h1 class="c">${title}</h1>${body||''}
-  ${isHost()?`<button class="btn" data-act="lobby">🏠 رجوع للصالة</button>`:`<p class="c mut">المضيف رح يرجعكن عالصالة</p>`}</div>`;
+  ${isHost()?`<button class="btn" data-act="replay">العب نفس اللعبة مرة تانية</button><button class="btn sec" data-act="lobby" style="margin-top:10px">اختار لعبة تانية</button><p class="c mut sm">بنفس الإعدادات وأسئلة جديدة ما انلعبت قبل</p>`:`<p class="c mut">المضيف رح يختار شو منلعب بعدين</p>`}</div>`;
 }
 const hostBtn = (act, label, cls) => isHost() ? `<button class="btn ${cls||'sec'}" data-act="${act}" style="margin-top:12px">${label}</button>` : '';
 
 /* ================= الألعاب ================= */
 const GAMES = {};
 
+// إعدادات اللعبة الحالية (من نافذة الإعدادات أو من "نفس اللعبة مرة تانية")
+const C = id => S.cfg[id];
+// بصمة قصيرة لكل سؤال/كلمة لنعرف إذا انلعبت بهالغرفة
+function hk(x){ const t=typeof x==='string'?x:(x.q||JSON.stringify(x)); let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return (h>>>0).toString(36); }
+// اختيار بدون تكرار: بيتجنب اللي انلعب بالغرفة، وإذا خلصوا بيرجع يخلط من جديد
+function fresh(key, pool, n, pick){
+  const used=(S.room.used&&S.room.used[key])||{};
+  let avail=pool.filter(x=>!used[hk(x)]);
+  if (avail.length < Math.min(n, pool.length)) {
+    pool.forEach(x=>{ S.marks[`used/${key}/${hk(x)}`]=null; });
+    avail=pool; S.ui.resetNote=true;
+  }
+  const picked=(pick||((p,k)=>shuffle(p).slice(0,k)))(avail, n);
+  picked.forEach(x=>{ S.marks[`used/${key}/${hk(x)}`]=true; });
+  return picked;
+}
+// اختيار عشوائي متوازن: تقريباً نفس العدد من كل صعوبة، وبعدين خلط
+function pickMixed(pool, n, mix, start){
+  if (!mix) return shuffle(pool).slice(0,n);
+  const b={1:shuffle(pool.filter(q=>(q.d||2)===1)),2:shuffle(pool.filter(q=>(q.d||2)===2)),3:shuffle(pool.filter(q=>(q.d||2)===3))}, out=[];
+  let k=start||0; while(out.length<n && (b[1].length||b[2].length||b[3].length)){ const lv=[1,2,3][k++%3]; if(b[lv].length) out.push(b[lv].pop()); }
+  return shuffle(out);
+}
+const MAX_PACKS = 10;
+const DIF = { 1:['سهل','🟢'], 2:['متوسط','🟡'], 3:['صعب','🔴'] };
 /* ---------- تريفيا ---------- */
 GAMES.trivia = {
   icon:'🧠', name:'تريفيا', desc:'أسئلة معلومات عامة، الأسرع بياخد نقاط أكثر', min:1,
   settings(){
-    const cats=['الكل',...new Set(CONTENT.trivia.map(q=>q.c)),'أسئلة الشلة'];
-    return `<label>باقة الأسئلة</label><select id="s_cat" data-keep>${cats.map(c=>`<option ${c===S.ui.prePack?'selected':''}>${c}</option>`).join('')}</select>
-    <label>عدد الأسئلة</label><select id="s_n" data-keep><option>5</option><option selected>10</option><option>15</option><option>20</option></select>
-    <label>الوقت لكل سؤال (ثانية)</label><select id="s_t" data-keep><option>10</option><option>15</option><option selected>20</option><option>30</option></select>`;
+    const opt=(arr,def)=>arr.map(v=>`<option ${v==def?'selected':''}>${v}</option>`).join('');
+    if (!S.ui.packs) S.ui.packs=[];
+    const sel=S.ui.packs, names=Object.keys(CONTENT.packs);
+    return `<div class="top" style="margin-top:10px"><label style="margin:0">اختار الباقات (من 1 لـ ${MAX_PACKS})</label><span class="badge">${sel.length}/${MAX_PACKS}</span></div>
+    <div class="chips">${names.map(n=>`<button class="chip ${sel.includes(n)?'on':''}" data-act="togPack" data-arg="${esc(n)}">${CONTENT.packs[n].i} ${esc(n)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:8px"><button class="btn sm sec grow" data-act="randPacks">اختيار عشوائي</button><button class="btn sm ghost grow" data-act="clearPacks">مسح الاختيار</button></div>
+    <input type="hidden" id="s_cat" value="${esc(sel.join('|'))}">
+    <label>الصعوبة</label><select id="s_d" data-keep><option value="0">🎲 مخلوط (سهل + متوسط + صعب)</option><option value="1">🟢 سهل</option><option value="2">🟡 متوسط</option><option value="3">🔴 صعب</option></select>
+    <div class="row"><div class="grow"><label>عدد الأسئلة</label><select id="s_n" data-keep>${opt([5,10,15,20,25,30,40,50],10)}</select></div>
+    <div class="grow"><label>الوقت لكل سؤال (ثانية)</label><select id="s_t" data-keep>${opt([5,8,10,15,20,30,45,60],20)}</select></div></div>
+    <p class="mut sm">الأسئلة بتنختار عشوائياً كل مرة. الصح = 10، والأسرع +5.</p>`;
   },
   async start(room){
-    const cat=$('#s_cat').value, n=+$('#s_n').value, sec=+$('#s_t').value;
-    const custom = arr(await S.db.get('custom')).map(x=>({c:'أسئلة الشلة',q:x.q,a:arr(x.a)}));
-    let pool = [...CONTENT.trivia, ...custom];
-    if (cat!=='الكل') pool = pool.filter(q=>q.c===cat);
-    if (!pool.length) return toast('ما في أسئلة بهالفئة لسا');
-    const qs = shuffle(pool).slice(0,n).map(q=>{ const o=shuffle(q.a.map((t,i)=>({t,i}))); return { c:q.c, q:q.q, o:o.map(x=>x.t), k:o.findIndex(x=>x.i===0) }; });
+    const packs=String(C('s_cat')||'').split('|').filter(Boolean), n=+C('s_n'), sec=+C('s_t'), dif=+C('s_d');
+    if (!packs.length) return toast('اختار باقة وحدة عالأقل');
+    const custom = arr(await S.db.get('custom')).map(x=>({c:'أسئلة الشلة',d:+x.d||2,q:x.q,a:arr(x.a)}));
+    const all = [...CONTENT.trivia, ...custom].filter(q=>!dif || (q.d||2)===dif);
+    // نوزّع الأسئلة بالتساوي على الباقات المختارة (بدون تكرار بالغرفة)
+    const pools = shuffle(packs).map(p=>all.filter(q=>q.c===p)).filter(p=>p.length);
+    if (!pools.length) return toast('ما في أسئلة بهالاختيار لسا');
+    const total = pools.reduce((a,p)=>a+p.length,0);
+    if (total<n) toast(`الباقات المختارة فيها ${total} سؤال بس — رح نلعبهن كلهن`);
+    const want = Math.min(n,total), base = Math.floor(want/pools.length); let extra = want - base*pools.length;
+    let picked = [];
+    pools.forEach((p,pi)=>{ const q = base + (extra>0 ? (extra--,1) : 0); picked.push(...fresh('trivia', p, Math.min(q,p.length), (pp,k)=>pickMixed(pp, k, !dif, pi))); });
+    // إذا باقة كانت صغيرة، منكمّل من الباقات التانية
+    for (const p of pools) { if (picked.length>=want) break; const rest=p.filter(q=>!picked.includes(q)); picked.push(...fresh('trivia', rest, Math.min(want-picked.length, rest.length))); }
+    const qs = shuffle(picked).map(q=>{ const o=shuffle(q.a.map((t,i)=>({t,i}))); return { c:q.c, d:q.d||2, q:q.q, o:o.map(x=>x.t), k:o.findIndex(x=>x.i===0) }; });
     return { qs, i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} };
   },
   tick(room){
     const g=room.game, now=S.db.now();
     if (g.phase==='q' && (allIn(room,g.ps) || timeUp(g))) {
       const inp=inputs(room), q=g.qs[g.i], res={}, gp={ phase:'r', endsAt:now+6000 };
-      for (const pid of g.ps) { const a=inp[pid]; if (a && a.a===q.k) { const left=Math.max(0,g.endsAt-a.t); res[pid]=500+Math.round(500*left/(g.sec*1000)); gp['pts/'+pid]=((g.pts&&g.pts[pid])||0)+res[pid]; } }
+      const right=g.ps.filter(pid=>inp[pid]&&inp[pid].a===q.k);
+      const fastest=right.length?right.reduce((a,b)=>inp[b].t<inp[a].t?b:a):null;
+      right.forEach(pid=>{ res[pid]=10+(pid===fastest?5:0); gp['pts/'+pid]=((g.pts&&g.pts[pid])||0)+res[pid]; });
       gp.res = res; gp.ans = inp;
       return adv(room, gp);
     }
@@ -261,7 +304,7 @@ GAMES.trivia = {
   view(room){
     const g=room.game, q=g.qs[g.i], shapes=['▲','◆','●','■'];
     if (g.phase==='end') return endView(room,'🏆 النتيجة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
-    const head = `<div class="top"><span class="badge">${esc(q.c)}</span><span class="pill">سؤال ${g.i+1}/${g.qs.length}</span></div>`;
+    const head = `<div class="top"><span class="row" style="gap:6px"><span class="badge">${esc(q.c)}</span>${q.d&&g.type!=='tf'?`<span class="badge">${DIF[q.d][1]} ${DIF[q.d][0]}</span>`:''}</span><span class="pill">سؤال ${g.i+1}/${g.qs.length}</span></div>`;
     if (g.phase==='q') {
       const mine=myIn(room);
       return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(q.q)}</div>
@@ -272,7 +315,7 @@ GAMES.trivia = {
     const right=Object.keys(g.res||{});
     return `${head}<div class="q">${esc(q.q)}</div>
       <div class="opts">${q.o.map((o,i)=>`<div class="opt o${i} ${i===q.k?'right':(mine&&mine.a===i?'wrong':'dim')}"><span class="sh">${i===q.k?'✓':shapes[i]}</span>${esc(o)}</div>`).join('')}</div>
-      <h2 class="c fx" style="margin-top:16px">${got?`✅ +${got}`:(mine?'❌ غلط':'⏰ ما جاوبت')}</h2>
+      <h2 class="c fx" style="margin-top:16px">${got?`✅ +${got}${got>10?' ⚡ الأسرع!':''}`:(mine?'❌ غلط':'⏰ ما جاوبت')}</h2>
       <p class="c mut sm">${right.length?'جاوبوا صح: '+right.map(p=>esc(P(p).name)).join('، '):'ولا حدا جاوب صح 😅'}</p>
       <div class="card">${board(room,g.pts,5)}</div>`;
   },
@@ -285,17 +328,17 @@ GAMES.trivia = {
 /* ---------- أقرب رقم ---------- */
 GAMES.numbers = {
   icon:'🎯', name:'أقرب رقم', desc:'خمّن الرقم — الأقرب للجواب بيربح', min:2,
-  settings(){ return `<label>عدد الجولات</label><select id="s_n" data-keep><option>5</option><option selected>8</option><option>12</option></select>
-    <label>الوقت (ثانية)</label><select id="s_t" data-keep><option>20</option><option selected>30</option><option>45</option></select>`; },
-  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value;
-    return { qs:shuffle(CONTENT.numbers).slice(0,n), i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
+  settings(){ return `<div class="row"><div class="grow"><label>عدد الجولات</label><select id="s_n" data-keep>${[5,8,10,12,15,20,24].map(v=>`<option ${v==8?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="grow"><label>الوقت (ثانية)</label><select id="s_t" data-keep>${[15,20,30,45,60].map(v=>`<option ${v==30?'selected':''}>${v}</option>`).join('')}</select></div></div>`; },
+  start(){ const n=+C('s_n'), sec=+C('s_t');
+    return { qs:fresh('numbers', CONTENT.numbers, n), i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(room){
     const g=room.game, now=S.db.now();
     if (g.phase==='q' && (allIn(room,g.ps)||timeUp(g))) {
       const inp=inputs(room), q=g.qs[g.i];
       const list=g.ps.filter(p=>inp[p]&&isFinite(inp[p].v)).map(p=>({p,v:+inp[p].v,d:Math.abs(+inp[p].v-q.n)})).sort((a,b)=>a.d-b.d);
       const ranks=[...new Set(list.map(x=>x.d))]; const gp={ phase:'r', endsAt:now+8000 }, res={};
-      list.forEach(x=>{ const r=ranks.indexOf(x.d); let s=[3,2,1][r]||0; if(x.d===0) s+=2; if(s){ res[x.p]=s; gp['pts/'+x.p]=((g.pts&&g.pts[x.p])||0)+s; } });
+      list.forEach(x=>{ let s=ranks.indexOf(x.d)===0?10:0; if(x.d===0) s+=5; if(s){ res[x.p]=s; gp['pts/'+x.p]=((g.pts&&g.pts[x.p])||0)+s; } });
       gp.list=list; gp.res=res; return adv(room,gp);
     }
     if (g.phase==='r' && timeUp(g)) {
@@ -325,9 +368,10 @@ GAMES.numbers = {
 
 /* ---------- مين فينا؟ ---------- */
 GAMES.who = {
-  icon:'👀', name:'مين فينا؟', desc:'صوّتوا على بعض — اللي بيتوقع رأي الشلة بياخد نقطة', min:3,
-  settings(){ return `<label>عدد الأسئلة</label><select id="s_n" data-keep><option>5</option><option selected>10</option><option>15</option></select>`; },
-  start(){ return { qs:shuffle(CONTENT.whoAmongUs).slice(0,+$('#s_n').value), i:0, sec:25, phase:'q', endsAt:S.db.now()+25000, pts:{} }; },
+  icon:'👀', name:'مين فينا؟', desc:'صوّتوا على بعض — اللي بيتوقع رأي الشلة بياخد 10', min:3,
+  settings(){ return `<div class="row"><div class="grow"><label>عدد الأسئلة</label><select id="s_n" data-keep>${[5,10,15,20,30].map(v=>`<option ${v==10?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="grow"><label>الوقت (ثانية)</label><select id="s_t" data-keep>${[10,15,20,25,30,45].map(v=>`<option ${v==25?'selected':''}>${v}</option>`).join('')}</select></div></div>`; },
+  start(){ const sec=+C('s_t'); return { qs:fresh('who', CONTENT.whoAmongUs, +C('s_n')), i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(room){
     const g=room.game, now=S.db.now();
     if (g.phase==='q' && (allIn(room,g.ps)||timeUp(g))) {
@@ -335,7 +379,7 @@ GAMES.who = {
       g.ps.forEach(p=>{ if(inp[p]) cnt[inp[p].v]=(cnt[inp[p].v]||0)+1; });
       const max=Math.max(0,...Object.values(cnt)), top=Object.keys(cnt).filter(k=>cnt[k]===max);
       const gp={ phase:'r', endsAt:now+7000, cnt, top, votes:inp };
-      g.ps.forEach(p=>{ if(inp[p] && top.includes(inp[p].v)) gp['pts/'+p]=((g.pts&&g.pts[p])||0)+1; });
+      g.ps.forEach(p=>{ if(inp[p] && top.includes(inp[p].v)) gp['pts/'+p]=((g.pts&&g.pts[p])||0)+10; });
       return adv(room,gp);
     }
     if (g.phase==='r' && timeUp(g)) {
@@ -363,9 +407,9 @@ GAMES.spy = {
   icon:'🕵️', name:'الجاسوس', desc:'كلكن بتعرفوا المكان إلا الجاسوس — اكشفوه!', min:3,
   settings(){ return `<label>مدة النقاش (دقائق)</label><select id="s_m" data-keep><option>5</option><option selected>7</option><option>10</option></select>`; },
   start(room, ps){
-    const place=CONTENT.spyPlaces[rnd(CONTENT.spyPlaces.length)], spy=ps[rnd(ps.length)], sec={ _s:{ spy, place } };
+    const place=fresh('spy', CONTENT.spyPlaces, 1)[0], spy=ps[rnd(ps.length)], sec={ _s:{ spy, place } };
     ps.forEach(p=>sec[p]= p===spy ? { spy:true } : { place });
-    const m=+$('#s_m').value;
+    const m=+C('s_m');
     return { gp:{ phase:'play', min:m, first:ps[rnd(ps.length)], endsAt:S.db.now()+m*60000, places:CONTENT.spyPlaces }, other:{ sec } };
   },
   tick(room){
@@ -384,7 +428,7 @@ GAMES.spy = {
   },
   end(room, win, how, guess, cnt){
     const s=room.sec._s, pts={};
-    room.game.ps.forEach(p=>{ if(win==='spy' && p===s.spy) pts[p]=3; if(win==='town' && p!==s.spy) pts[p]=1; });
+    room.game.ps.forEach(p=>{ if(win==='spy' && p===s.spy) pts[p]=10; if(win==='town' && p!==s.spy) pts[p]=10; });
     return finish(room,{ win, how, guess:guess||null, cnt:cnt||null, spy:s.spy, place:s.place }, pts);
   },
   view(room){
@@ -393,7 +437,7 @@ GAMES.spy = {
       const msg={ guessOk:`الجاسوس عرف المكان (${esc(g.guess)}) وربح! 😈`, guessBad:`الجاسوس خمّن "${esc(g.guess)}" وغلط! 🎉`, caught:'كشفتوا الجاسوس! 🎉', escaped:'الجاسوس هرب منكن! 😈' }[g.how];
       return endView(room, g.win==='spy'?'😈 ربح الجاسوس':'🎉 ربحت الشلة', `<div class="card c fx"><div class="mut">الجاسوس كان</div><h2>${pname(g.spy)}</h2><div class="mut">المكان</div><h2>📍 ${esc(g.place)}</h2><p>${msg}</p></div>
       ${g.cnt?`<div class="card"><b>التصويت</b>${Object.keys(g.cnt).map(p=>`<div class="ans"><span class="t">${pname(p)}</span><b>${g.cnt[p]}</b></div>`).join('')}</div>`:''}
-      <div class="card"><b>🏆 مرات الفوز بالسهرة</b>${board(room,room.scores)}</div>`);
+      <div class="card"><b>⭐ مجموع السهرة</b>${board(room,room.scores)}</div>`);
     }
     const card = `<div class="secret ${S.ui.reveal?'on':''}" data-act="reveal"><div class="mut sm">اضغط لتشوف/تخبّي (لا تخلي حدا يشوف شاشتك)</div>
       <div class="h" style="margin-top:10px">${me.spy?'<div style="font-size:3rem">🕵️</div><h2>انت الجاسوس!</h2><p class="mut">حاول تعرف المكان من أسئلتهم</p>':`<div style="font-size:3rem">📍</div><h2>${esc(me.place||'')}</h2><p class="mut">في جاسوس بيناتكن!</p>`}</div></div>`;
@@ -434,7 +478,7 @@ GAMES.nahj = {
   icon:'✍️', name:'اسم حيوان نبات جماد', desc:'حرف واحد وكل الفئات — أول واحد بيخلص بيقول ستوب!', min:2,
   settings(){ return `<label>عدد الجولات</label><select id="s_n" data-keep><option>3</option><option selected>5</option><option>8</option></select>
     <label>الوقت (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>`; },
-  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value, letters=shuffle(CONTENT.letters).slice(0,n);
+  start(){ const n=+C('s_n'), sec=+C('s_t'), letters=fresh('nahj', CONTENT.letters, n);
     return { letters, i:0, letter:letters[0], cats:CONTENT.nahjCategories, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(room){
     const g=room.game, inp=inputs(room), now=S.db.now();
@@ -487,7 +531,7 @@ function mafiaWin(room, alive){
 }
 function mafiaFinish(room, win){
   const sec=room.sec, pts={};
-  room.game.ps.forEach(p=>{ const isM=sec[p]&&sec[p].role==='mafia'; if((win==='mafia')===isM) pts[p]=3; });
+  room.game.ps.forEach(p=>{ const isM=sec[p]&&sec[p].role==='mafia'; if((win==='mafia')===isM) pts[p]=10; });
   return finish(room,{ win, roles:Object.fromEntries(room.game.ps.map(p=>[p,sec[p].role])) }, pts);
 }
 GAMES.mafia = {
@@ -495,13 +539,13 @@ GAMES.mafia = {
   settings(){ return `<label>مدة النقاش بالنهار (دقائق)</label><select id="s_m" data-keep><option>2</option><option selected>3</option><option>5</option></select>
     <label>الأدوار</label><select id="s_r" data-keep><option value="dd">دكتور + محقق</option><option value="d">دكتور بس</option><option value="">مافيا ومواطنين بس</option></select>`; },
   start(room, ps){
-    const n=ps.length, m=n<=5?1:n<=8?2:3, opt=$('#s_r').value, sh=shuffle(ps), sec={};
+    const n=ps.length, m=n<=5?1:n<=8?2:3, opt=C('s_r'), sh=shuffle(ps), sec={};
     const mafia=sh.slice(0,m); let i=m;
     sh.forEach(p=>sec[p]={ role:'citizen' });
     mafia.forEach(p=>sec[p]={ role:'mafia', mates:mafia });
     if (opt.includes('d') && sh[i]) sec[sh[i++]]={ role:'doctor' };
     if (opt==='dd' && n>=5 && sh[i]) sec[sh[i++]]={ role:'detective' };
-    return { gp:{ phase:'roles', alive:Object.fromEntries(ps.map(p=>[p,true])), day:1, disc:+$('#s_m').value, endsAt:S.db.now()+60000 }, other:{ sec } };
+    return { gp:{ phase:'roles', alive:Object.fromEntries(ps.map(p=>[p,true])), day:1, disc:+C('s_m'), endsAt:S.db.now()+60000 }, other:{ sec } };
   },
   tick(room){
     const g=room.game, sec=room.sec||{}, inp=inputs(room), now=S.db.now(), alive=Object.keys(g.alive||{});
@@ -541,7 +585,7 @@ GAMES.mafia = {
     const g=room.game, me=(room.sec&&room.sec[S.me.id])||{}, R=ROLES[me.role]||ROLES.citizen, amAlive=!!(g.alive&&g.alive[S.me.id]);
     const aliveL=Object.keys(g.alive||{});
     if (g.phase==='end') return endView(room, g.win==='mafia'?'🔪 ربحت المافيا':'🎉 ربحوا المواطنين',
-      `<div class="card">${g.ps.map(p=>{ const r=ROLES[(g.roles||{})[p]]; return `<div class="ans"><span class="t">${pname(p)}</span><span>${r.e} ${r.n}</span></div>`; }).join('')}</div><div class="card"><b>🏆 مرات الفوز بالسهرة</b>${board(room,room.scores)}</div>`);
+      `<div class="card">${g.ps.map(p=>{ const r=ROLES[(g.roles||{})[p]]; return `<div class="ans"><span class="t">${pname(p)}</span><span>${r.e} ${r.n}</span></div>`; }).join('')}</div><div class="card"><b>⭐ مجموع السهرة</b>${board(room,room.scores)}</div>`);
     const roleCard = `<div class="secret ${S.ui.reveal?'on':''}" data-act="reveal"><div class="mut sm">اضغط لتشوف/تخبّي دورك</div><div class="h" style="margin-top:8px"><div style="font-size:3rem">${R.e}</div><h2>${R.n}</h2><p class="mut sm">${R.d}</p>
       ${me.role==='mafia'?`<p class="sm">جماعتك: ${arr(me.mates).filter(p=>p!==S.me.id).map(p=>esc(P(p).name)).join('، ')||'انت لحالك'}</p>`:''}
       ${me.role==='detective'&&me.log?`<p class="sm">${Object.values(me.log).map(l=>`${esc(P(l.p).name)}: ${l.m?'🔪 مافيا':'✅ بريء'}`).join(' · ')}</p>`:''}</div></div>`;
@@ -582,10 +626,10 @@ GAMES.mafia = {
 /* ---------- صح ولا غلط ---------- */
 GAMES.tf = {
   icon:'✅', name:'صح ولا غلط', desc:'جمل سريعة — صح أو غلط؟ الأسرع بياخد أكثر', min:1,
-  settings(){ return `<label>عدد الجمل</label><select id="s_n" data-keep><option>8</option><option selected>12</option><option>20</option></select>
-    <label>الوقت (ثانية)</label><select id="s_t" data-keep><option>6</option><option selected>10</option><option>15</option></select>`; },
-  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value;
-    const qs=shuffle(CONTENT.trueFalse).slice(0,n).map(x=>({ c:'صح ولا غلط', q:x.q, o:['✔️ صح','❌ غلط'], k:x.t?0:1 }));
+  settings(){ return `<div class="row"><div class="grow"><label>عدد الجمل</label><select id="s_n" data-keep>${[5,8,10,12,15,20,25,30].map(v=>`<option ${v==12?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="grow"><label>الوقت (ثانية)</label><select id="s_t" data-keep>${[5,6,8,10,15,20,30].map(v=>`<option ${v==10?'selected':''}>${v}</option>`).join('')}</select></div></div>`; },
+  start(){ const n=+C('s_n'), sec=+C('s_t');
+    const qs=fresh('tf', CONTENT.trueFalse, n).map(x=>({ c:'صح ولا غلط', q:x.q, o:['✔️ صح','❌ غلط'], k:x.t?0:1 }));
     return { qs, i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(r){ return GAMES.trivia.tick(r); },
   view(r){ return GAMES.trivia.view(r); },
@@ -597,8 +641,8 @@ GAMES.bluff = {
   icon:'🤥', name:'مين الكذّاب؟', desc:'اكتب جواب كذب مقنع — واكشف الجواب الحقيقي بين أكاذيب أصحابك', min:3,
   settings(){ return `<label>عدد الجولات</label><select id="s_n" data-keep><option>4</option><option selected>6</option><option>8</option></select>
     <label>وقت الكتابة (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>`; },
-  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value;
-    return { qs:shuffle(CONTENT.bluff).slice(0,n), i:0, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
+  start(){ const n=+C('s_n'), sec=+C('s_t');
+    return { qs:fresh('bluff', CONTENT.bluff, n), i:0, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(room){
     const g=room.game, inp=inputs(room), now=S.db.now(), q=g.qs[g.i];
     if (g.phase==='write' && (allIn(room,g.ps)||timeUp(g))) {
@@ -614,7 +658,7 @@ GAMES.bluff = {
       if (!(allIn(room,canPick)||timeUp(g))) return;
       const gp={ phase:'r', picks:inp, endsAt:now+10000 }, pts=Object.assign({}, g.pts||{});
       g.ps.forEach(p=>{ const v=inp[p]; if(!v) return; const o=opts[v.v]; if(!o) return;
-        if (o.tr) pts[p]=(pts[p]||0)+2; else arr(o.by).forEach(a=>{ if(a!=='-'&&a!==p) pts[a]=(pts[a]||0)+1; }); });
+        if (o.tr) pts[p]=(pts[p]||0)+10; else arr(o.by).forEach(a=>{ if(a!=='-'&&a!==p) pts[a]=(pts[a]||0)+5; }); });
       for (const p in pts) gp['pts/'+p]=pts[p];
       return adv(room,gp);
     }
@@ -631,9 +675,9 @@ GAMES.bluff = {
     const mine=myIn(room);
     if (g.phase==='write') return `${head}${timerHtml(g,g.sec*1000)}
       ${mine?`<div class="card c"><div class="mut">كذبتك</div><h2>${esc(mine.t)}</h2></div>${waitingFor(room,g.ps)}`
-      :`<p class="mut sm">اكتب جواب <b>كذب</b> بس مقنع — كل واحد بيصدّقه بتاخد نقطة 😈</p><input id="bl" data-keep maxlength="40" placeholder="اكتب كذبتك..." autocomplete="off"><button class="btn" data-act="blWrite" style="margin-top:10px">✍️ ثبّت</button>`}${hostBtn('skip','⏭️ تخطّي')}`;
+      :`<p class="mut sm">اكتب جواب <b>كذب</b> بس مقنع — كل واحد بيصدّقه بتاخد 5 نقاط 😈</p><input id="bl" data-keep maxlength="40" placeholder="اكتب كذبتك..." autocomplete="off"><button class="btn" data-act="blWrite" style="margin-top:10px">✍️ ثبّت</button>`}${hostBtn('skip','⏭️ تخطّي')}`;
     const opts=arr(g.opts);
-    if (g.phase==='pick') return `${head}${timerHtml(g,40000)}<p class="mut sm">وين الجواب الحقيقي؟ (الصح = +2)</p>
+    if (g.phase==='pick') return `${head}${timerHtml(g,40000)}<p class="mut sm">وين الجواب الحقيقي؟ (الصح = +10)</p>
       <div class="opts">${opts.map((o,i)=>{ const own=arr(o.by).includes(S.me.id); return `<button class="pbtn ${mine&&mine.v===i?'sel':''}" style="text-align:right" data-act="blPick" data-arg="${i}" ${mine||own?'disabled':''}>${esc(o.t)}${own?' <span class="mut sm">(كذبتك)</span>':''}</button>`; }).join('')}</div>
       ${mine?waitingFor(room,g.ps):''}${hostBtn('skip','⏭️ تخطّي')}`;
     const picks=g.picks||{};
@@ -656,14 +700,15 @@ GAMES.bluff = {
 GAMES.charades = {
   icon:'🎭', name:'تمثيل وتخمين', desc:'واحد بيمثّل الكلمة اللي عتلفونه والباقي بيخمّنوا بصوت عالي', min:2,
   settings(){ const cats=['الكل',...Object.keys(CONTENT.charades)];
-    return `<label>باقة الأسئلة</label><select id="s_cat" data-keep>${cats.map(c=>`<option ${c===S.ui.prePack?'selected':''}>${c}</option>`).join('')}</select>
+    return `<label>الفئة</label><select id="s_cat" data-keep>${cats.map(c=>`<option>${c}</option>`).join('')}</select>
     <label>الطريقة</label><select id="s_mode" data-keep><option value="act">🤐 تمثيل بدون حكي</option><option value="talk">🗣️ وصف بالحكي (بدون ما تقول الكلمة)</option></select>
     <label>وقت كل دور (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>
     <label>كم دور لكل لاعب</label><select id="s_r" data-keep><option selected>1</option><option>2</option></select>`; },
   start(room, ps){
-    const cat=$('#s_cat').value, pool=shuffle(cat==='الكل'?Object.values(CONTENT.charades).flat():CONTENT.charades[cat]);
-    const order=[]; for(let r=0;r<+$('#s_r').value;r++) order.push(...shuffle(ps));
-    return { gp:{ phase:'ready', order, ti:0, wi:0, sec:+$('#s_t').value, mode:$('#s_mode').value, pts:{}, endsAt:null }, other:{ sec:{ _pool:pool } } };
+    const cat=C('s_cat'), all=cat==='الكل'?Object.values(CONTENT.charades).flat():CONTENT.charades[cat], pool=fresh('charades', all, Math.min(all.length, 12), (p)=>shuffle(p)).slice();
+    S.marks=Object.fromEntries(Object.entries(S.marks).filter(([k,v])=>v===null)); // الكلمات بتتعلّم كمستعملة لما تطلع بالدور
+    const order=[]; for(let r=0;r<+C('s_r');r++) order.push(...shuffle(ps));
+    return { gp:{ phase:'ready', order, ti:0, wi:0, sec:+C('s_t'), mode:C('s_mode'), pts:{}, endsAt:null }, other:{ sec:{ _pool:pool } } };
   },
   tick(room){
     const g=room.game, now=S.db.now();
@@ -700,24 +745,24 @@ GAMES.charades = {
     chCancel(){ S.ui.chPick=false; render(); },
     chGot(p){ const room=S.room, g=room.game; if(g.phase!=='act'||S.ui.busy) return; S.ui.busy=true; setTimeout(()=>S.ui.busy=false,500); S.ui.chPick=false;
       const pts=g.pts||{}, u={ 'game/wi':g.wi+1 };
-      u['game/pts/'+S.me.id]=(pts[S.me.id]||0)+1; u['game/pts/'+p]=(pts[p]||0)+1; u['game/tl/'+g.wi]={ w:GAMES.charades.word(room), by:p };
+      u['game/pts/'+S.me.id]=(pts[S.me.id]||0)+10; u['game/pts/'+p]=(pts[p]||0)+10; u['game/tl/'+g.wi]={ w:GAMES.charades.word(room), by:p }; u['used/charades/'+hk(GAMES.charades.word(room))]=true;
       S.db.update(rp(),u); },
-    chPass(){ const g=G(); if(S.ui.busy) return; S.ui.busy=true; setTimeout(()=>S.ui.busy=false,500); S.db.set(`${rp()}/game/wi`, g.wi+1); },
+    chPass(){ const g=G(); if(S.ui.busy) return; S.ui.busy=true; setTimeout(()=>S.ui.busy=false,500); S.db.update(rp(),{ 'game/wi':g.wi+1, ['used/charades/'+hk(GAMES.charades.word(S.room))]:true }); },
     chSkipTurn(){ adv(S.room,{ phase:'r', endsAt:S.db.now()+3000 }); }
   }
 };
 
 // معلومات العرض: عدد اللاعبين وطريقة اللعب
 const HOW = {
-  trivia:{ pl:'لاعب أو أكثر', t:'5–10 دقايق', how:['السؤال بيطلع عتلفون الكل مع 4 خيارات','كل ما جاوبت أسرع بتاخد نقاط أكثر','فيك تختار باقة أسئلة معيّنة أو الكل'] },
-  tf:{ pl:'لاعب أو أكثر', t:'3–5 دقايق', how:['جملة عالشاشة: صح ولا غلط؟','عندك ثواني قليلة — الأسرع بياخد أكثر'] },
-  numbers:{ pl:'2 أو أكثر', t:'5 دقايق', how:['سؤال جوابه رقم (مثلاً طول برج خليفة)','كل واحد بيكتب تخمينه','الأقرب بياخد 3 نقاط، والجواب الدقيق عليه بونص'] },
-  who:{ pl:'3 أو أكثر', t:'5 دقايق', how:['سؤال متل "مين فينا أكثر واحد بيتأخر؟"','كل واحد بيصوّت على حدا من الشلة','اللي صوّت متل الأغلبية بياخد نقطة'] },
-  bluff:{ pl:'3 أو أكثر', t:'10 دقايق', how:['معلومة غريبة وناقصة كلمة','كل واحد بيكتب جواب كذب مقنع','بعدين الكل بيختار الجواب اللي بيفكّره صح','الصح = 2 نقاط، وكل واحد صدّق كذبتك = نقطة إلك'] },
-  spy:{ pl:'3 أو أكثر', t:'7–10 دقايق', how:['الكل بيعرف المكان إلا واحد: الجاسوس','بتسألوا بعض أسئلة عن المكان بدون ما تفضحوه','بالآخر بتصوّتوا مين الجاسوس','الجاسوس بيربح إذا هرب أو عرف المكان'] },
+  trivia:{ pl:'لاعب أو أكثر', t:'5–10 دقايق', how:['السؤال بيطلع عتلفون الكل مع 4 خيارات','الجواب الصح = 10 نقاط، وأسرع واحد جاوب صح بياخد +5','المضيف بيختار من باقة لـ 10 باقات والأسئلة بتنوزّع عليهن'] },
+  tf:{ pl:'لاعب أو أكثر', t:'3–5 دقايق', how:['جملة عالشاشة: صح ولا غلط؟','الجواب الصح = 10 نقاط، والأسرع بياخد +5'] },
+  numbers:{ pl:'2 أو أكثر', t:'5 دقايق', how:['سؤال جوابه رقم (مثلاً طول برج خليفة)','كل واحد بيكتب تخمينه','الأقرب بياخد 10 نقاط، والجواب الدقيق بالضبط +5'] },
+  who:{ pl:'3 أو أكثر', t:'5 دقايق', how:['سؤال متل "مين فينا أكثر واحد بيتأخر؟"','كل واحد بيصوّت على حدا من الشلة','اللي صوّت متل الأغلبية بياخد 10 نقاط'] },
+  bluff:{ pl:'3 أو أكثر', t:'10 دقايق', how:['معلومة غريبة وناقصة كلمة','كل واحد بيكتب جواب كذب مقنع','بعدين الكل بيختار الجواب اللي بيفكّره صح','لقيت الصح = 10، وكل واحد صدّق كذبتك = 5 إلك'] },
+  spy:{ pl:'3 أو أكثر', t:'7–10 دقايق', how:['الكل بيعرف المكان إلا واحد: الجاسوس','بتسألوا بعض أسئلة عن المكان بدون ما تفضحوه','بالآخر بتصوّتوا مين الجاسوس','الجاسوس بيربح إذا هرب أو عرف المكان — الفريق الرابح كل واحد 10'] },
   nahj:{ pl:'2 أو أكثر', t:'5–10 دقايق', how:['بيطلع حرف عشوائي','اكتب اسم، حيوان، نبات، جماد وبلاد بهالحرف','أول واحد بيخلص بيقول ستوب ✋','الجواب الفريد 10 والمكرر 5'] },
-  charades:{ pl:'2 أو أكثر', t:'10 دقايق', how:['واحد بيشوف كلمة عتلفونه بالسر','بيمثّلها بدون حكي أو بيوصفها','الباقي بيخمّنوا بصوت عالي','كل كلمة بيعرفوها = نقطة للممثل وللي عرفها'] },
-  mafia:{ pl:'4 أو أكثر (الأحلى 6+)', t:'15–20 دقيقة', how:['كل واحد بياخد دور سري: مافيا، دكتور، محقق أو مواطن','بالليل المافيا بتختار حدا تطلّعه','بالنهار بتناقشوا وبتصوّتوا مين المافيا','التطبيق هو الراوي — ما بدكن حدا يدير'] },
+  charades:{ pl:'2 أو أكثر', t:'10 دقايق', how:['واحد بيشوف كلمة عتلفونه بالسر','بيمثّلها بدون حكي أو بيوصفها','الباقي بيخمّنوا بصوت عالي','كل كلمة بيعرفوها = 10 للممثل و10 للي عرفها'] },
+  mafia:{ pl:'4 أو أكثر (الأحلى 6+)', t:'15–20 دقيقة', how:['كل واحد بياخد دور سري: مافيا، دكتور، محقق أو مواطن','بالليل المافيا بتختار حدا تطلّعه','بالنهار بتناقشوا وبتصوّتوا مين المافيا','التطبيق هو الراوي — الفريق الرابح كل واحد 10 نقاط'] },
 };
 const GAME_ORDER=['trivia','tf','numbers','who','bluff','spy','nahj','charades','mafia'];
 
@@ -742,20 +787,22 @@ function homeSheet(){
       <button class="btn" data-act="hHost" data-arg="${h.k}" style="margin-top:16px">🎉 استضف بهاللعبة</button>`; }
   else if (h.t==='pack') { const p=CONTENT.packs[h.n], qs=CONTENT.trivia.filter(q=>q.c===h.n);
     body=`<div style="font-size:3rem">${p.i}</div><h2>${esc(h.n)}</h2><p class="mut">${p.d}</p>
-      ${qs.length?`<span class="badge">${qs.length} سؤال</span><p style="margin:12px 0 4px"><b>أمثلة:</b></p>${shuffle(qs).slice(0,2).map(q=>`<div class="ans"><span class="t">${esc(q.q)}</span></div>`).join('')}`
+      ${qs.length?`<div class="row wrap" style="gap:6px"><span class="badge">${qs.length} سؤال</span>${[1,2,3].map(d=>`<span class="badge">${DIF[d][1]} ${DIF[d][0]}: ${qs.filter(q=>q.d===d).length}</span>`).join('')}</div><p style="margin:12px 0 4px"><b>أمثلة:</b></p>${shuffle(qs).slice(0,2).map(q=>`<div class="ans"><span class="t">${esc(q.q)}</span></div>`).join('')}`
       :'<p class="sm">هالباقة فاضية بالبداية — أي حدا بالغرفة بيقدر يضيف أسئلة عن الشلة من زر "➕ أضف سؤال".</p>'}
       <button class="btn" data-act="hHost" data-arg="trivia" data-pack="${esc(h.n)}" style="margin-top:16px">🎉 استضف تريفيا بهالباقة</button>`; }
   return `<div class="sheet" data-act="closeSheet"><div data-stop>${body}<button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إغلاق</button></div></div>`;
 }
 function viewHome(){
   const packs=Object.keys(CONTENT.packs);
-  return `<div class="c"><div class="logo">سهرتنا</div><p class="mut" style="margin-top:0">${GAME_ORDER.length} ألعاب و${packs.length} باقة أسئلة للشلة — كل واحد من تلفونه، بدون تحميل</p></div>
+  return `<div class="c"><div class="logo">سهرتنا</div><p class="mut" style="margin-top:0">${GAME_ORDER.length} ألعاب و${packs.length} باقة فيها ${CONTENT.trivia.length}+ سؤال — كل واحد من تلفونه، بدون تحميل</p></div>
   ${S.db.local?`<div class="banner">⚠️ وضع التجربة: بيشتغل بين تبويبات نفس الجهاز بس، وفيك تضيف لاعبين وهميين 🤖 من الصالة.</div>`:''}
   <div class="row" style="margin:14px 0 6px"><button class="btn grow" data-act="hHost">🎉 استضف سهرة</button><button class="btn sec grow" data-act="hJoin">🔑 ادخل بكود</button></div>
   <h2 style="margin-top:22px">🎮 الألعاب</h2>
   <div class="games">${GAME_ORDER.map(k=>{ const g=GAMES[k]; return `<button class="g" data-act="hGame" data-arg="${k}"><div class="gi">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span><span style="margin-top:6px;color:var(--gold)">👥 ${HOW[k].pl}</span></button>`; }).join('')}</div>
-  <h2 style="margin-top:22px">📚 باقات الأسئلة</h2><p class="mut sm" style="margin-top:-4px">للعبة التريفيا — العبوا باقة وحدة أو كلهن مع بعض</p>
+  <h2 style="margin-top:22px">📚 باقات الأسئلة</h2><p class="mut sm" style="margin-top:-4px">للعبة التريفيا — المضيف بيختار لحد 10 باقات وبتنخلط الأسئلة منهن</p>
   <div class="games">${packs.map(n=>{ const p=CONTENT.packs[n], c=packCount(n); return `<button class="g" data-act="hPack" data-arg="${esc(n)}"><div class="gi">${p.i}</div><b>${esc(n)}</b><span>${p.d}</span><span style="margin-top:6px;color:var(--gold)">${c?c+' سؤال':'بتكتبوها انتو'}</span></button>`; }).join('')}</div>
+  <div class="card" style="margin-top:22px"><b>⭐ النقاط موحّدة بكل الألعاب</b>
+    <p class="sm" style="margin:6px 0 0;line-height:1.8">✅ نجاح (جواب صح، فوز، تخمين صح) = <b>10</b><br>⚡ بونص (الأسرع، الجواب الدقيق، كل حدا صدّق كذبتك) = <b>5</b><br>نقاط كل لعبة بتنجمع لمجموع السهرة.</p></div>
   <p class="c mut sm" style="margin-top:24px">سهرتنا — مجانية وللشلة 💛</p>
   ${homeSheet()}`;
 }
@@ -766,7 +813,7 @@ function viewLobby(){
   <div class="card c"><div class="mut sm">كود الغرفة</div><div class="code">${S.code}</div>
     <div class="row" style="margin-top:8px"><button class="btn sm sec grow" data-act="share">📤 شارك الرابط</button><a class="btn sm sec grow" style="text-decoration:none" target="_blank" href="https://wa.me/?text=${encodeURIComponent('تعا العب معنا بسهرتنا 🎉 '+link)}">واتساب</a><button class="btn sm sec grow" data-act="qr">QR</button></div>
     ${S.ui.qr?'<div id="qr"></div>':''}</div>
-  <div class="card"><div class="top"><b>الشلة (${ps.length})</b><span class="mut sm">🏆 مرات الفوز</span></div><div class="players">
+  <div class="card"><div class="top"><b>الشلة (${ps.length})</b><span class="mut sm">⭐ نقاط السهرة</span></div><div class="players">
     ${ps.map(p=>{ const pl=room.players[p]; return `<div class="pl ${p===S.me.id?'me':''} ${pl.on?'':'off'}"><span class="e">${pl.emoji}</span><span class="n">${esc(pl.name)} ${p===host?'👑':''}</span><span class="s">${(room.scores&&room.scores[p])||0}</span>${isHost()&&p!==S.me.id?`<button class="x" data-act="kick" data-arg="${p}">✕</button>`:''}</div>`; }).join('')}
   </div>${!hostOn&&!isHost()?`<button class="btn sm sec" style="margin-top:10px;width:100%" data-act="takeHost">👑 المضيف طلع — خليني أنا المضيف</button>`:''}</div>
   <h2>${isHost()?'اختار لعبة':'الألعاب'}</h2>${isHost()?'':`<p class="mut sm">${pname(host)} (المضيف) عم يختار اللعبة...</p>`}
@@ -783,6 +830,7 @@ function sheetHtml(){
   if (S.ui.addQ) return `<div class="sheet" data-act="closeSheet"><div data-stop><h2>➕ سؤال جديد للشلة</h2><p class="mut sm">بيطلع بفئة "أسئلة الشلة" بالتريفيا — اكتب أسئلة عن بعضكن!</p>
       <label>السؤال</label><input id="aq_q" data-keep placeholder="مثلاً: شو أكلة أحمد المفضلة؟">
       <label>✅ الجواب الصح</label><input id="aq_0" data-keep>
+      <label>الصعوبة</label><select id="aq_d" data-keep><option value="1">🟢 سهل</option><option value="2" selected>🟡 متوسط</option><option value="3">🔴 صعب</option></select>
       <label>❌ أجوبة غلط</label><input id="aq_1" data-keep style="margin-bottom:6px"><input id="aq_2" data-keep style="margin-bottom:6px"><input id="aq_3" data-keep>
       <button class="btn" data-act="saveQ" style="margin-top:16px">حفظ</button><button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إلغاء</button></div></div>`;
   return '';
@@ -820,7 +868,7 @@ const ACTS = {
     if (!readName()) return;
     let code; for (let i=0;i<20;i++){ code=String(1000+rnd(9000)); if(!(await S.db.get('rooms/'+code))) break; }
     await S.db.set('rooms/'+code, { host:S.me.id, createdAt:S.db.now(), players:{ [S.me.id]:{ name:S.me.name, emoji:S.me.emoji, t:S.db.now(), on:true } } });
-    S.db.cleanup(); const h=S.ui.home||{}; S.ui.home=null; if(h.game){ S.ui.sheet=h.game; S.ui.prePack=h.pack; } enter(code);
+    S.db.cleanup(); const h=S.ui.home||{}; S.ui.home=null; if(h.game){ S.ui.sheet=h.game; S.ui.prePack=h.pack; if(h.pack) S.ui.packs=[h.pack]; } enter(code);
   },
   async join(){
     if (!readName()) return;
@@ -837,26 +885,37 @@ const ACTS = {
   qr(){ S.ui.qr=!S.ui.qr; render(); },
   async kick(p){ if(await ask('تطلّع '+P(p).name+'؟')) S.db.remove(`${rp()}/players/${p}`); },
   takeHost(){ S.db.set(`${rp()}/host`, S.me.id); },
-  async resetScores(){ if(await ask('تصفير مرات الفوز للكل؟')) S.db.remove(`${rp()}/scores`); },
+  async resetScores(){ if(await ask('تصفير نقاط السهرة للكل؟')) S.db.remove(`${rp()}/scores`); },
   pick(k){ S.ui.sheet=k; render(); },
   closeSheet(a,ev){ if(ev && ev.target.closest('[data-stop]') && !ev.target.closest('[data-act="closeSheet"].btn')) return; S.ui.sheet=null; S.ui.addQ=false; S.ui.home=null; render(); },
   async startGame(){
-    const room=S.room, k=S.ui.sheet, g=GAMES[k];
-    const ps=pids(room).filter(p=>room.players[p].on);
-    if (ps.length<g.min) return toast(`بدها ${g.min} لاعبين عالأقل`);
-    let r=await g.start(room, ps); if(!r) return;
-    if (!r.gp) r={ gp:r, other:{} };
-    S.ui.sheet=null; S.ui.prePack=null; S.ui.reveal=false; S.ui.chPick=false; S.lock=-1;
-    await S.db.update(rp(), Object.assign({ game:Object.assign({ type:k, step:1, ps }, r.gp), inp:null, sec:null }, r.other));
+    const cfg={}; document.querySelectorAll('.sheet [id^="s_"]').forEach(el=>{ cfg[el.id]=el.value; });
+    await startWith(S.ui.sheet, cfg);
   },
+  togPack(n){ const s=S.ui.packs||(S.ui.packs=[]); const i=s.indexOf(n);
+    if (i>=0) s.splice(i,1); else { if (s.length>=MAX_PACKS) return toast(`الحد الأقصى ${MAX_PACKS} باقات`); s.push(n); } render(); },
+  randPacks(){ const names=Object.keys(CONTENT.packs).filter(n=>n!=='أسئلة الشلة'); S.ui.packs=shuffle(names).slice(0, 3+rnd(3)); render(); },
+  clearPacks(){ S.ui.packs=[]; render(); },
+  async replay(){ const g=G(); if(!g||!isHost()) return; await startWith(g.type, g.cfg||{}); },
   lobby(){ backToLobby(); },
   addQ(){ S.ui.addQ=true; render(); },
   addBot(){ const names=['سامي','ريم','خالد','نور','جود','مايا','طارق','لمى']; const used=pids(S.room).map(p=>S.room.players[p].name);
     const n=names.find(x=>!used.includes('🤖 '+x)); if(!n) return toast('خلصوا البوتات');
     S.db.set(`${rp()}/players/b_${uid()}`, { name:'🤖 '+n, emoji:EMOJIS[rnd(EMOJIS.length)], t:S.db.now(), on:true, bot:true }); },
   async saveQ(){ const v=['q','0','1','2','3'].map(i=>($('#aq_'+i).value||'').trim()); if(v.some(x=>!x)) return toast('عبّي كل الخانات');
-    await S.db.set('custom/'+uid(), { q:v[0], a:v.slice(1), by:S.me.name }); S.ui.addQ=false; toast('انضاف السؤال ✔️'); render(); }
+    await S.db.set('custom/'+uid(), { q:v[0], a:v.slice(1), d:+$('#aq_d').value, by:S.me.name }); S.ui.addQ=false; toast('انضاف السؤال ✔️'); render(); }
 };
+async function startWith(k, cfg){
+  const room=S.room, g=GAMES[k];
+  const ps=pids(room).filter(p=>room.players[p].on);
+  if (ps.length<g.min) return toast(`بدها ${g.min} لاعبين عالأقل`);
+  S.cfg=cfg; S.marks={}; S.ui.resetNote=false;
+  let r=await g.start(room, ps); if(!r) return;
+  if (!r.gp) r={ gp:r, other:{} };
+  if (S.ui.resetNote) toast('خلصت الأسئلة الجديدة بهالاختيار — رجعنا نخلطها من جديد 🔄');
+  S.ui.sheet=null; S.ui.prePack=null; S.ui.reveal=false; S.ui.chPick=false; S.lock=-1;
+  await S.db.update(rp(), Object.assign({ game:Object.assign({ type:k, step:1, ps, cfg }, r.gp), inp:null, sec:null }, r.other, S.marks));
+}
 function readName(){ const n=($('#h_name').value||'').trim(); if(!n){ toast('اكتب اسمك'); return false; } S.me.name=n; saveMe(); return true; }
 
 function enter(code){

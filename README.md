@@ -8,7 +8,7 @@ There's also a **"أسئلة الشلة"** button where friends write trivia que
 
 ## Files
 - `index.html`: the whole app
-- `content.js`: all questions, spy places and "who among us" prompts. Edit freely.
+- `content.js`: all questions (623 trivia questions tagged easy=1, medium=2, hard=3), spy places, prompts and charades words. Edit freely: each trivia line is [difficulty, question, correct answer, wrong, wrong, wrong].
 - `config.js`: your Firebase settings
 - `database.rules.json`: Realtime Database rules
 
@@ -26,10 +26,17 @@ If `config.js` is left as `null`, the app runs in **demo mode**. Open it in seve
 1. One person taps **افتح غرفة جديدة** and becomes the host 👑.
 2. They share the 4-digit code, the link, WhatsApp or the QR code.
 3. The host picks a game and everyone plays on their phone.
-4. The overall leaderboard counts **🏆 wins** across the night, so every game counts equally.
+4. Scoring is the same in every game: 10 points for a success, 5 for a bonus. Points from every game add up to the night's total in the lobby.
 
 ## Notes
 - The host's phone runs the game logic, so it needs to stay open. If the host leaves, anyone can tap "خليني أنا المضيف" to take over.
 - Rooms older than 2 days are deleted automatically when a new room is created.
 - The rules are open, which is fine for friends. A technical friend could read secret roles from the database, though.
 - To add questions, append lines to `content.js` (the first option is the correct one).
+
+## Replays and no repeats
+- At the end of every game the host can tap **العب نفس اللعبة مرة تانية** (same settings, new questions) or **اختار لعبة تانية** (back to the lobby).
+- Each room remembers which questions, words and places it has already used, so nothing repeats. When a pack runs out, it reshuffles from the start and shows a short notice.
+
+## Custom pack mix (trivia)
+The host picks 1 to 10 packs for each trivia game. Questions are split evenly across the chosen packs (e.g. 15 questions from 3 packs = 5 from each), with difficulty mixed and no repeats in the room. The next game can use a completely different mix.
