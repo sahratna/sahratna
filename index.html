@@ -232,7 +232,7 @@ GAMES.trivia = {
   icon:'🧠', name:'تريفيا', desc:'أسئلة معلومات عامة، الأسرع بياخد نقاط أكثر', min:1,
   settings(){
     const cats=['الكل',...new Set(CONTENT.trivia.map(q=>q.c)),'أسئلة الشلة'];
-    return `<label>الفئة</label><select id="s_cat" data-keep>${cats.map(c=>`<option>${c}</option>`).join('')}</select>
+    return `<label>باقة الأسئلة</label><select id="s_cat" data-keep>${cats.map(c=>`<option ${c===S.ui.prePack?'selected':''}>${c}</option>`).join('')}</select>
     <label>عدد الأسئلة</label><select id="s_n" data-keep><option>5</option><option selected>10</option><option>15</option><option>20</option></select>
     <label>الوقت لكل سؤال (ثانية)</label><select id="s_t" data-keep><option>10</option><option>15</option><option selected>20</option><option>30</option></select>`;
   },
@@ -578,14 +578,186 @@ GAMES.mafia = {
   }
 };
 
+
+/* ---------- صح ولا غلط ---------- */
+GAMES.tf = {
+  icon:'✅', name:'صح ولا غلط', desc:'جمل سريعة — صح أو غلط؟ الأسرع بياخد أكثر', min:1,
+  settings(){ return `<label>عدد الجمل</label><select id="s_n" data-keep><option>8</option><option selected>12</option><option>20</option></select>
+    <label>الوقت (ثانية)</label><select id="s_t" data-keep><option>6</option><option selected>10</option><option>15</option></select>`; },
+  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value;
+    const qs=shuffle(CONTENT.trueFalse).slice(0,n).map(x=>({ c:'صح ولا غلط', q:x.q, o:['✔️ صح','❌ غلط'], k:x.t?0:1 }));
+    return { qs, i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
+  tick(r){ return GAMES.trivia.tick(r); },
+  view(r){ return GAMES.trivia.view(r); },
+  acts:{ tAns(i){ GAMES.trivia.acts.tAns(i); }, skip: skipNow }
+};
+
+/* ---------- البلف (مين الكذاب) ---------- */
+GAMES.bluff = {
+  icon:'🤥', name:'مين الكذّاب؟', desc:'اكتب جواب كذب مقنع — واكشف الجواب الحقيقي بين أكاذيب أصحابك', min:3,
+  settings(){ return `<label>عدد الجولات</label><select id="s_n" data-keep><option>4</option><option selected>6</option><option>8</option></select>
+    <label>وقت الكتابة (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>`; },
+  start(){ const n=+$('#s_n').value, sec=+$('#s_t').value;
+    return { qs:shuffle(CONTENT.bluff).slice(0,n), i:0, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
+  tick(room){
+    const g=room.game, inp=inputs(room), now=S.db.now(), q=g.qs[g.i];
+    if (g.phase==='write' && (allIn(room,g.ps)||timeUp(g))) {
+      const truthN=normAr(q.a), map={}, opts=[{ t:q.a, by:[], tr:true }];
+      map[truthN]=opts[0];
+      g.ps.forEach(p=>{ const t=((inp[p]&&inp[p].t)||'').trim(); if(!t) return; const n=normAr(t);
+        if (map[n]) { if(!map[n].tr) map[n].by.push(p); return; }
+        map[n]={ t, by:[p], tr:false }; opts.push(map[n]); });
+      return adv(room,{ phase:'pick', opts:shuffle(opts).map(o=>({ t:o.t, by:o.by.length?o.by:['-'], tr:o.tr })), endsAt:now+40000 });
+    }
+    if (g.phase==='pick') {
+      const opts=arr(g.opts), canPick=g.ps.filter(p=>opts.some(o=>!arr(o.by).includes(p)));
+      if (!(allIn(room,canPick)||timeUp(g))) return;
+      const gp={ phase:'r', picks:inp, endsAt:now+10000 }, pts=Object.assign({}, g.pts||{});
+      g.ps.forEach(p=>{ const v=inp[p]; if(!v) return; const o=opts[v.v]; if(!o) return;
+        if (o.tr) pts[p]=(pts[p]||0)+2; else arr(o.by).forEach(a=>{ if(a!=='-'&&a!==p) pts[a]=(pts[a]||0)+1; }); });
+      for (const p in pts) gp['pts/'+p]=pts[p];
+      return adv(room,gp);
+    }
+    if (g.phase==='r' && timeUp(g)) {
+      if (g.i+1<g.qs.length) return adv(room,{ phase:'write', i:g.i+1, opts:null, picks:null, endsAt:now+g.sec*1000 });
+      return finish(room,{},g.pts);
+    }
+  },
+  view(room){
+    const g=room.game;
+    if (g.phase==='end') return endView(room,'🤥 أكبر كذّاب بالشلة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
+    const q=g.qs[g.i], qHtml=esc(q.q).replace('___','<span style="color:var(--gold)">_____</span>');
+    const head=`<div class="top"><span class="badge">🤥 مين الكذّاب؟</span><span class="pill">${g.i+1}/${g.qs.length}</span></div><div class="q">${qHtml}</div>`;
+    const mine=myIn(room);
+    if (g.phase==='write') return `${head}${timerHtml(g,g.sec*1000)}
+      ${mine?`<div class="card c"><div class="mut">كذبتك</div><h2>${esc(mine.t)}</h2></div>${waitingFor(room,g.ps)}`
+      :`<p class="mut sm">اكتب جواب <b>كذب</b> بس مقنع — كل واحد بيصدّقه بتاخد نقطة 😈</p><input id="bl" data-keep maxlength="40" placeholder="اكتب كذبتك..." autocomplete="off"><button class="btn" data-act="blWrite" style="margin-top:10px">✍️ ثبّت</button>`}${hostBtn('skip','⏭️ تخطّي')}`;
+    const opts=arr(g.opts);
+    if (g.phase==='pick') return `${head}${timerHtml(g,40000)}<p class="mut sm">وين الجواب الحقيقي؟ (الصح = +2)</p>
+      <div class="opts">${opts.map((o,i)=>{ const own=arr(o.by).includes(S.me.id); return `<button class="pbtn ${mine&&mine.v===i?'sel':''}" style="text-align:right" data-act="blPick" data-arg="${i}" ${mine||own?'disabled':''}>${esc(o.t)}${own?' <span class="mut sm">(كذبتك)</span>':''}</button>`; }).join('')}</div>
+      ${mine?waitingFor(room,g.ps):''}${hostBtn('skip','⏭️ تخطّي')}`;
+    const picks=g.picks||{};
+    return `${head}<div class="fx">${opts.map((o,i)=>{ const who=g.ps.filter(p=>picks[p]&&picks[p].v===i);
+      return `<div class="ans" style="flex-wrap:wrap;${o.tr?'border:2px solid var(--teal)':''}"><span class="t">${o.tr?'✅ ':'🤥 '}${esc(o.t)}</span>
+      ${o.tr?'<span class="tag t10">الحقيقة</span>':`<span class="mut sm">كتبها: ${arr(o.by).filter(a=>a!=='-').map(a=>esc(P(a).name)).join('، ')}</span>`}
+      ${who.length?`<div class="sm" style="width:100%">${o.tr?'عرفوها':'صدّقوها'}: ${who.map(p=>esc(P(p).name)).join('، ')}</div>`:''}</div>`; }).join('')}</div>
+      <div class="card">${board(room,g.pts,5)}</div>`;
+  },
+  acts:{
+    blWrite(){ const t=($('#bl').value||'').trim(); if(!t) return toast('اكتب شي');
+      if (normAr(t)===normAr(G().qs[G().i].a)) return toast('هاد الجواب الصح 😅 اكتب كذبة!');
+      submit({ t }); },
+    blPick(i){ if(myIn(S.room)) return; submit({ v:+i }); },
+    skip: skipNow
+  }
+};
+
+/* ---------- تمثيل وتخمين ---------- */
+GAMES.charades = {
+  icon:'🎭', name:'تمثيل وتخمين', desc:'واحد بيمثّل الكلمة اللي عتلفونه والباقي بيخمّنوا بصوت عالي', min:2,
+  settings(){ const cats=['الكل',...Object.keys(CONTENT.charades)];
+    return `<label>باقة الأسئلة</label><select id="s_cat" data-keep>${cats.map(c=>`<option ${c===S.ui.prePack?'selected':''}>${c}</option>`).join('')}</select>
+    <label>الطريقة</label><select id="s_mode" data-keep><option value="act">🤐 تمثيل بدون حكي</option><option value="talk">🗣️ وصف بالحكي (بدون ما تقول الكلمة)</option></select>
+    <label>وقت كل دور (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>
+    <label>كم دور لكل لاعب</label><select id="s_r" data-keep><option selected>1</option><option>2</option></select>`; },
+  start(room, ps){
+    const cat=$('#s_cat').value, pool=shuffle(cat==='الكل'?Object.values(CONTENT.charades).flat():CONTENT.charades[cat]);
+    const order=[]; for(let r=0;r<+$('#s_r').value;r++) order.push(...shuffle(ps));
+    return { gp:{ phase:'ready', order, ti:0, wi:0, sec:+$('#s_t').value, mode:$('#s_mode').value, pts:{}, endsAt:null }, other:{ sec:{ _pool:pool } } };
+  },
+  tick(room){
+    const g=room.game, now=S.db.now();
+    if (g.phase==='act' && timeUp(g)) return adv(room,{ phase:'r', endsAt:now+6000 });
+    if (g.phase==='r' && timeUp(g)) {
+      if (g.ti+1<arr(g.order).length) return adv(room,{ phase:'ready', ti:g.ti+1, tl:null, endsAt:null });
+      return finish(room,{},g.pts);
+    }
+  },
+  word(room){ const pool=arr(room.sec&&room.sec._pool); return pool.length?pool[room.game.wi%pool.length]:'؟'; },
+  view(room){
+    const g=room.game;
+    if (g.phase==='end') return endView(room,'🎭 النتيجة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
+    const actor=arr(g.order)[g.ti], amActor=actor===S.me.id, tl=Object.values(g.tl||{});
+    const head=`<div class="top"><span class="badge">🎭 ${g.mode==='talk'?'وصف بالحكي':'تمثيل بدون حكي'}</span><span class="pill">دور ${g.ti+1}/${arr(g.order).length}</span></div>`;
+    if (g.phase==='ready') return `${head}<div class="card c fx"><div style="font-size:3.5rem">${P(actor).emoji}</div><h2>دور ${esc(P(actor).name)}</h2>
+      <p class="mut">${amActor?'خلّي التلفون بإيدك وما حدا يشوفه. لما تكون جاهز اضغط ابدأ.':'استعدّوا للتخمين!'}</p></div>
+      ${amActor?`<button class="btn" data-act="chGo">🎬 ابدأ</button>`:''}${isHost()&&!amActor?hostBtn('chSkipTurn','⏭️ تخطّي هالدور'):''}`;
+    if (g.phase==='act') {
+      if (amActor) { const others=arr(g.ps).filter(p=>p!==S.me.id);
+        return `${head}${timerHtml(g,g.sec*1000)}<div class="card c"><div class="mut sm">${g.mode==='talk'?'وصّفها بدون ما تقولها':'مثّلها بدون حكي'}</div><div class="big" style="font-size:2.6rem;margin:10px 0">${esc(GAMES.charades.word(room))}</div></div>
+        ${S.ui.chPick?`<h2 class="c">مين عرفها؟</h2><div class="pick">${others.map(p=>`<button class="pbtn" data-act="chGot" data-arg="${p}">${P(p).emoji}<br>${esc(P(p).name)}</button>`).join('')}</div><button class="btn ghost" data-act="chCancel" style="margin-top:8px">رجوع</button>`
+        :`<div class="row"><button class="btn teal grow" data-act="chYes">✅ عرفوها</button><button class="btn sec" style="width:auto" data-act="chPass">⏭️ باس</button></div>`}
+        <p class="c mut sm">عرفوا ${tl.length} لهلق</p>`; }
+      return `${head}${timerHtml(g,g.sec*1000)}<div class="card c"><div style="font-size:3rem">${P(actor).emoji}</div><h2>${esc(P(actor).name)} عم ${g.mode==='talk'?'يوصّف':'يمثّل'}</h2><p class="mut">خمّنوا بصوت عالي! 🗣️</p></div>
+        ${tl.length?`<div class="card"><b>عرفتوا:</b> ${tl.map(x=>esc(x.w)).join(' · ')}</div>`:''}`;
+    }
+    return `${head}<div class="card c fx"><h2>⏰ خلص الوقت!</h2><p>${esc(P(actor).name)} خلّاكن تعرفوا <b>${tl.length}</b> ${tl.length===1?'كلمة':'كلمات'}</p>
+      ${tl.map(x=>`<div class="ans"><span class="t">${esc(x.w)}</span><span class="sm">${pname(x.by)}</span></div>`).join('')}</div><div class="card">${board(room,g.pts,5)}</div>`;
+  },
+  acts:{
+    chGo(){ const g=G(); S.db.update(rp(),{ 'game/phase':'act', 'game/tl':null, 'game/endsAt':S.db.now()+g.sec*1000, 'game/step':g.step+1 }); },
+    chYes(){ S.ui.chPick=true; render(); },
+    chCancel(){ S.ui.chPick=false; render(); },
+    chGot(p){ const room=S.room, g=room.game; if(g.phase!=='act'||S.ui.busy) return; S.ui.busy=true; setTimeout(()=>S.ui.busy=false,500); S.ui.chPick=false;
+      const pts=g.pts||{}, u={ 'game/wi':g.wi+1 };
+      u['game/pts/'+S.me.id]=(pts[S.me.id]||0)+1; u['game/pts/'+p]=(pts[p]||0)+1; u['game/tl/'+g.wi]={ w:GAMES.charades.word(room), by:p };
+      S.db.update(rp(),u); },
+    chPass(){ const g=G(); if(S.ui.busy) return; S.ui.busy=true; setTimeout(()=>S.ui.busy=false,500); S.db.set(`${rp()}/game/wi`, g.wi+1); },
+    chSkipTurn(){ adv(S.room,{ phase:'r', endsAt:S.db.now()+3000 }); }
+  }
+};
+
+// معلومات العرض: عدد اللاعبين وطريقة اللعب
+const HOW = {
+  trivia:{ pl:'لاعب أو أكثر', t:'5–10 دقايق', how:['السؤال بيطلع عتلفون الكل مع 4 خيارات','كل ما جاوبت أسرع بتاخد نقاط أكثر','فيك تختار باقة أسئلة معيّنة أو الكل'] },
+  tf:{ pl:'لاعب أو أكثر', t:'3–5 دقايق', how:['جملة عالشاشة: صح ولا غلط؟','عندك ثواني قليلة — الأسرع بياخد أكثر'] },
+  numbers:{ pl:'2 أو أكثر', t:'5 دقايق', how:['سؤال جوابه رقم (مثلاً طول برج خليفة)','كل واحد بيكتب تخمينه','الأقرب بياخد 3 نقاط، والجواب الدقيق عليه بونص'] },
+  who:{ pl:'3 أو أكثر', t:'5 دقايق', how:['سؤال متل "مين فينا أكثر واحد بيتأخر؟"','كل واحد بيصوّت على حدا من الشلة','اللي صوّت متل الأغلبية بياخد نقطة'] },
+  bluff:{ pl:'3 أو أكثر', t:'10 دقايق', how:['معلومة غريبة وناقصة كلمة','كل واحد بيكتب جواب كذب مقنع','بعدين الكل بيختار الجواب اللي بيفكّره صح','الصح = 2 نقاط، وكل واحد صدّق كذبتك = نقطة إلك'] },
+  spy:{ pl:'3 أو أكثر', t:'7–10 دقايق', how:['الكل بيعرف المكان إلا واحد: الجاسوس','بتسألوا بعض أسئلة عن المكان بدون ما تفضحوه','بالآخر بتصوّتوا مين الجاسوس','الجاسوس بيربح إذا هرب أو عرف المكان'] },
+  nahj:{ pl:'2 أو أكثر', t:'5–10 دقايق', how:['بيطلع حرف عشوائي','اكتب اسم، حيوان، نبات، جماد وبلاد بهالحرف','أول واحد بيخلص بيقول ستوب ✋','الجواب الفريد 10 والمكرر 5'] },
+  charades:{ pl:'2 أو أكثر', t:'10 دقايق', how:['واحد بيشوف كلمة عتلفونه بالسر','بيمثّلها بدون حكي أو بيوصفها','الباقي بيخمّنوا بصوت عالي','كل كلمة بيعرفوها = نقطة للممثل وللي عرفها'] },
+  mafia:{ pl:'4 أو أكثر (الأحلى 6+)', t:'15–20 دقيقة', how:['كل واحد بياخد دور سري: مافيا، دكتور، محقق أو مواطن','بالليل المافيا بتختار حدا تطلّعه','بالنهار بتناقشوا وبتصوّتوا مين المافيا','التطبيق هو الراوي — ما بدكن حدا يدير'] },
+};
+const GAME_ORDER=['trivia','tf','numbers','who','bluff','spy','nahj','charades','mafia'];
+
 /* ================= الشاشات ================= */
+function packCount(n){ return CONTENT.trivia.filter(q=>q.c===n).length; }
+function nameRow(){ return `<label>اسمك</label><div class="row"><div class="emo" data-act="emoji">${S.me.emoji}</div><input id="h_name" data-keep maxlength="14" placeholder="شو اسمك؟" value="${esc(S.me.name||'')}" autocomplete="off"></div>`; }
+function homeSheet(){
+  const h=S.ui.home; if(!h) return '';
+  let body='';
+  if (h.t==='host') { const g=h.game&&GAMES[h.game];
+    body=`<h2>🎉 استضف سهرة</h2><p class="mut sm">${g?`رح تفتح غرفة وتبدأ بـ <b>${g.icon} ${g.name}</b>${h.pack?` — باقة <b>${esc(h.pack)}</b>`:''}`:'رح تفتح غرفة وتعطي الكود لأصحابك'}</p>
+      ${nameRow()}<button class="btn" data-act="create" style="margin-top:16px">✨ افتح الغرفة</button>`; }
+  else if (h.t==='join') {
+    body=`<h2>🔑 ادخل لغرفة</h2>${S.ui.qrCode?`<div class="c"><div class="mut sm">كود الغرفة</div><div class="code">${esc(S.ui.qrCode)}</div></div><input id="h_code" type="hidden" value="${esc(S.ui.qrCode)}">`
+      :`<label>كود الغرفة (من المضيف)</label><input id="h_code" data-keep inputmode="numeric" maxlength="4" placeholder="••••" style="text-align:center;letter-spacing:.4em;direction:ltr;font-size:1.5rem">`}
+      ${nameRow()}<button class="btn" data-act="join" style="margin-top:16px">🚀 ادخل</button>`; }
+  else if (h.t==='game') { const g=GAMES[h.k], m=HOW[h.k];
+    body=`<div style="font-size:3rem">${g.icon}</div><h2>${g.name}</h2><p class="mut">${g.desc}</p>
+      <div class="row wrap" style="margin:6px 0 10px"><span class="badge">👥 ${m.pl}</span><span class="badge">⏱️ ${m.t}</span></div>
+      <b>كيف بتنلعب:</b><ol style="margin:8px 0 0;padding-inline-start:22px;line-height:1.8">${m.how.map(x=>`<li>${x}</li>`).join('')}</ol>
+      ${h.k==='trivia'?`<p class="mut sm">فيها ${Object.keys(CONTENT.packs).length} باقة أسئلة — شوفها تحت 👇</p>`:''}
+      <button class="btn" data-act="hHost" data-arg="${h.k}" style="margin-top:16px">🎉 استضف بهاللعبة</button>`; }
+  else if (h.t==='pack') { const p=CONTENT.packs[h.n], qs=CONTENT.trivia.filter(q=>q.c===h.n);
+    body=`<div style="font-size:3rem">${p.i}</div><h2>${esc(h.n)}</h2><p class="mut">${p.d}</p>
+      ${qs.length?`<span class="badge">${qs.length} سؤال</span><p style="margin:12px 0 4px"><b>أمثلة:</b></p>${shuffle(qs).slice(0,2).map(q=>`<div class="ans"><span class="t">${esc(q.q)}</span></div>`).join('')}`
+      :'<p class="sm">هالباقة فاضية بالبداية — أي حدا بالغرفة بيقدر يضيف أسئلة عن الشلة من زر "➕ أضف سؤال".</p>'}
+      <button class="btn" data-act="hHost" data-arg="trivia" data-pack="${esc(h.n)}" style="margin-top:16px">🎉 استضف تريفيا بهالباقة</button>`; }
+  return `<div class="sheet" data-act="closeSheet"><div data-stop>${body}<button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إغلاق</button></div></div>`;
+}
 function viewHome(){
-  const me=S.me, r=new URLSearchParams(location.search).get('r')||'';
-  return `<div class="c"><div class="logo">سهرتنا</div><p class="mut">ألعاب للشلة — كل واحد من تلفونه</p></div>
-  ${S.db.local?`<div class="banner">⚠️ وضع التجربة: بيشتغل بين تبويبات نفس الجهاز بس. حط إعدادات Firebase بـ config.js لتلعبوا من أجهزة مختلفة.</div>`:''}
-  <div class="card"><label>اسمك</label><div class="row"><div class="emo" data-act="emoji">${me.emoji}</div><input id="h_name" data-keep maxlength="14" placeholder="شو اسمك؟" value="${esc(me.name||'')}"></div></div>
-  <div class="card"><button class="btn" data-act="create">✨ افتح غرفة جديدة</button>
-  <div class="row" style="margin-top:12px"><input id="h_code" data-keep inputmode="numeric" maxlength="4" placeholder="كود الغرفة" value="${esc(r)}" style="text-align:center;letter-spacing:.3em;direction:ltr"><button class="btn sec" style="width:auto" data-act="join">ادخل</button></div></div>`;
+  const packs=Object.keys(CONTENT.packs);
+  return `<div class="c"><div class="logo">سهرتنا</div><p class="mut" style="margin-top:0">${GAME_ORDER.length} ألعاب و${packs.length} باقة أسئلة للشلة — كل واحد من تلفونه، بدون تحميل</p></div>
+  ${S.db.local?`<div class="banner">⚠️ وضع التجربة: بيشتغل بين تبويبات نفس الجهاز بس، وفيك تضيف لاعبين وهميين 🤖 من الصالة.</div>`:''}
+  <div class="row" style="margin:14px 0 6px"><button class="btn grow" data-act="hHost">🎉 استضف سهرة</button><button class="btn sec grow" data-act="hJoin">🔑 ادخل بكود</button></div>
+  <h2 style="margin-top:22px">🎮 الألعاب</h2>
+  <div class="games">${GAME_ORDER.map(k=>{ const g=GAMES[k]; return `<button class="g" data-act="hGame" data-arg="${k}"><div class="gi">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span><span style="margin-top:6px;color:var(--gold)">👥 ${HOW[k].pl}</span></button>`; }).join('')}</div>
+  <h2 style="margin-top:22px">📚 باقات الأسئلة</h2><p class="mut sm" style="margin-top:-4px">للعبة التريفيا — العبوا باقة وحدة أو كلهن مع بعض</p>
+  <div class="games">${packs.map(n=>{ const p=CONTENT.packs[n], c=packCount(n); return `<button class="g" data-act="hPack" data-arg="${esc(n)}"><div class="gi">${p.i}</div><b>${esc(n)}</b><span>${p.d}</span><span style="margin-top:6px;color:var(--gold)">${c?c+' سؤال':'بتكتبوها انتو'}</span></button>`; }).join('')}</div>
+  <p class="c mut sm" style="margin-top:24px">سهرتنا — مجانية وللشلة 💛</p>
+  ${homeSheet()}`;
 }
 function viewLobby(){
   const room=S.room, ps=pids(room).sort((a,b)=>room.players[a].t-room.players[b].t), host=room.host, hostOn=room.players[host]&&room.players[host].on;
@@ -598,7 +770,7 @@ function viewLobby(){
     ${ps.map(p=>{ const pl=room.players[p]; return `<div class="pl ${p===S.me.id?'me':''} ${pl.on?'':'off'}"><span class="e">${pl.emoji}</span><span class="n">${esc(pl.name)} ${p===host?'👑':''}</span><span class="s">${(room.scores&&room.scores[p])||0}</span>${isHost()&&p!==S.me.id?`<button class="x" data-act="kick" data-arg="${p}">✕</button>`:''}</div>`; }).join('')}
   </div>${!hostOn&&!isHost()?`<button class="btn sm sec" style="margin-top:10px;width:100%" data-act="takeHost">👑 المضيف طلع — خليني أنا المضيف</button>`:''}</div>
   <h2>${isHost()?'اختار لعبة':'الألعاب'}</h2>${isHost()?'':`<p class="mut sm">${pname(host)} (المضيف) عم يختار اللعبة...</p>`}
-  <div class="games">${Object.entries(GAMES).map(([k,g])=>`<button class="g" data-act="pick" data-arg="${k}" ${isHost()?'':'disabled'}><div class="gi">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span></button>`).join('')}</div>
+  <div class="games">${GAME_ORDER.map(k=>[k,GAMES[k]]).map(([k,g])=>`<button class="g" data-act="pick" data-arg="${k}" ${isHost()?'':'disabled'}><div class="gi">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span></button>`).join('')}</div>
   ${S.db.local&&isHost()?`<button class="btn sec" style="margin-top:14px" data-act="addBot">🤖 أضف لاعب وهمي (للتجربة)</button>`:''}
   <button class="btn ghost" style="margin-top:14px" data-act="addQ">➕ أضف سؤال لـ"أسئلة الشلة"</button>
   ${isHost()&&Object.keys(room.scores||{}).length?`<button class="btn ghost sm" style="margin:10px auto 0;display:flex" data-act="resetScores">تصفير النقاط</button>`:''}
@@ -606,7 +778,7 @@ function viewLobby(){
 }
 function sheetHtml(){
   if (S.ui.sheet) { const g=GAMES[S.ui.sheet];
-    return `<div class="sheet" data-act="closeSheet"><div data-stop><h2>${g.icon} ${g.name}</h2><p class="mut sm">${g.desc}</p>${g.settings()}
+    return `<div class="sheet" data-act="closeSheet"><div data-stop><h2>${g.icon} ${g.name}</h2><p class="mut sm">${g.desc}</p><details><summary>كيف بتنلعب؟</summary><ol style="margin:4px 0;padding-inline-start:22px;line-height:1.7" class="sm">${HOW[S.ui.sheet].how.map(x=>`<li>${x}</li>`).join('')}</ol></details>${g.settings()}
       <button class="btn" data-act="startGame" style="margin-top:16px">🚀 ابدأ</button><button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إلغاء</button></div></div>`; }
   if (S.ui.addQ) return `<div class="sheet" data-act="closeSheet"><div data-stop><h2>➕ سؤال جديد للشلة</h2><p class="mut sm">بيطلع بفئة "أسئلة الشلة" بالتريفيا — اكتب أسئلة عن بعضكن!</p>
       <label>السؤال</label><input id="aq_q" data-keep placeholder="مثلاً: شو أكلة أحمد المفضلة؟">
@@ -639,12 +811,16 @@ function render(){
 
 /* ================= الأفعال ================= */
 const ACTS = {
+  hHost(k,ev){ const pack=ev&&ev.target.closest('[data-pack]'); S.ui.home={ t:'host', game:k||null, pack:pack?pack.dataset.pack:null }; render(); },
+  hJoin(){ S.ui.qrCode=null; S.ui.home={ t:'join' }; render(); },
+  hGame(k){ S.ui.home={ t:'game', k }; render(); },
+  hPack(n){ S.ui.home={ t:'pack', n }; render(); },
   emoji(){ const i=EMOJIS.indexOf(S.me.emoji); S.me.emoji=EMOJIS[(i+1)%EMOJIS.length]; saveMe(); render(); },
   async create(){
     if (!readName()) return;
     let code; for (let i=0;i<20;i++){ code=String(1000+rnd(9000)); if(!(await S.db.get('rooms/'+code))) break; }
     await S.db.set('rooms/'+code, { host:S.me.id, createdAt:S.db.now(), players:{ [S.me.id]:{ name:S.me.name, emoji:S.me.emoji, t:S.db.now(), on:true } } });
-    S.db.cleanup(); enter(code);
+    S.db.cleanup(); const h=S.ui.home||{}; S.ui.home=null; if(h.game){ S.ui.sheet=h.game; S.ui.prePack=h.pack; } enter(code);
   },
   async join(){
     if (!readName()) return;
@@ -654,7 +830,7 @@ const ACTS = {
     const ex=r.players&&r.players[S.me.id];
     await S.db.update(`rooms/${code}/players/${S.me.id}`, { name:S.me.name, emoji:S.me.emoji, t:ex?ex.t:S.db.now(), on:true });
     if (!r.host) await S.db.set(`rooms/${code}/host`, S.me.id);
-    enter(code);
+    S.ui.home=null; enter(code);
   },
   leave(){ if(S.code&&S.room&&S.room.players&&S.room.players[S.me.id]) S.db.set(`${rp()}/players/${S.me.id}/on`,false); IDS.removeItem('sahra_room'); location.href=location.pathname; },
   share(){ const link=location.origin+location.pathname+'?r='+S.code; if(navigator.share && !S.db.local) navigator.share({ title:'سهرتنا', text:'تعا العب معنا 🎉', url:link }).catch(()=>{}); else { try{ navigator.clipboard.writeText(link).then(()=>toast('انسخ الرابط ✔️'),()=>toast(link)); }catch(e){ toast(link); } } },
@@ -663,14 +839,14 @@ const ACTS = {
   takeHost(){ S.db.set(`${rp()}/host`, S.me.id); },
   async resetScores(){ if(await ask('تصفير مرات الفوز للكل؟')) S.db.remove(`${rp()}/scores`); },
   pick(k){ S.ui.sheet=k; render(); },
-  closeSheet(a,ev){ if(ev && ev.target.closest('[data-stop]') && !ev.target.closest('[data-act="closeSheet"].btn')) return; S.ui.sheet=null; S.ui.addQ=false; render(); },
+  closeSheet(a,ev){ if(ev && ev.target.closest('[data-stop]') && !ev.target.closest('[data-act="closeSheet"].btn')) return; S.ui.sheet=null; S.ui.addQ=false; S.ui.home=null; render(); },
   async startGame(){
     const room=S.room, k=S.ui.sheet, g=GAMES[k];
     const ps=pids(room).filter(p=>room.players[p].on);
     if (ps.length<g.min) return toast(`بدها ${g.min} لاعبين عالأقل`);
     let r=await g.start(room, ps); if(!r) return;
     if (!r.gp) r={ gp:r, other:{} };
-    S.ui.sheet=null; S.ui.reveal=false; S.lock=-1;
+    S.ui.sheet=null; S.ui.prePack=null; S.ui.reveal=false; S.ui.chPick=false; S.lock=-1;
     await S.db.update(rp(), Object.assign({ game:Object.assign({ type:k, step:1, ps }, r.gp), inp:null, sec:null }, r.other));
   },
   lobby(){ backToLobby(); },
@@ -712,7 +888,7 @@ document.addEventListener('input', e=>{
   const a=e.target.dataset && e.target.dataset.actInput; if(!a) return;
   const g=S.room&&S.room.game&&GAMES[S.room.game.type]; const fn=g&&g.acts&&g.acts[a]; if(fn) fn();
 });
-document.addEventListener('keydown', e=>{ if(e.key==='Enter'){ if(e.target.id==='h_code') ACTS.join(); if(e.target.id==='num') GAMES.numbers.acts.nAns(); } });
+document.addEventListener('keydown', e=>{ if(e.key==='Enter'){ if(e.target.id==='h_name'&&S.ui.home) (S.ui.home.t==='join'?ACTS.join:ACTS.create)(); if(e.target.id==='h_code') ACTS.join(); if(e.target.id==='num') GAMES.numbers.acts.nAns(); } });
 
 /* ================= التشغيل ================= */
 // لاعبين وهميين (وضع التجربة فقط): المضيف بيجاوب عنهم
@@ -723,7 +899,9 @@ function botPlay(room){
   for (const b of bots) {
     if (Math.random()>0.12) continue;
     let v=null; const t=g.type, ph=g.phase;
-    if (t==='trivia'&&ph==='q') v={ a:Math.random()<.5?g.qs[g.i].k:rnd(4), t:now };
+    if ((t==='trivia'||t==='tf')&&ph==='q') v={ a:Math.random()<.5?g.qs[g.i].k:rnd(g.qs[g.i].o.length), t:now };
+    else if (t==='bluff'&&ph==='write') v={ t:['البطريق','أحمر','باريس','7','الأخطبوط','البرتقال','ساعتين','اليابان'][rnd(8)]+' '+rnd(99) };
+    else if (t==='bluff'&&ph==='pick') { const o=arr(g.opts).map((x,i)=>[x,i]).filter(([x])=>!arr(x.by).includes(b)); if(o.length) v={ v:o[rnd(o.length)][1] }; }
     else if (t==='numbers'&&ph==='q') { const n=g.qs[g.i].n; v={ v:Math.round(n*(0.6+Math.random()*0.8)) }; }
     else if (t==='who'&&ph==='q') v={ v:g.ps[rnd(g.ps.length)] };
     else if (t==='spy'&&ph==='vote') { const o=others(b); v={ v:o[rnd(o.length)] }; }
@@ -751,6 +929,7 @@ setInterval(()=>{
   const urlCode=new URLSearchParams(location.search).get('r'), saved=IDS.getItem('sahra_room');
   const code = saved && (!urlCode || urlCode===saved) ? saved : null;
   if (code && S.me.name) { const r=await S.db.get('rooms/'+code); if (r&&r.players&&r.players[S.me.id]) return enter(code); }
+  if (urlCode && /^\d{4}$/.test(urlCode)) { S.ui.qrCode=urlCode; S.ui.home={ t:'join' }; }
   render();
 })();
 </script>

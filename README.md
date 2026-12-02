@@ -2,7 +2,8 @@
 
 Free party games for friends. Everyone plays from their own phone in the browser, with no app to install.
 
-**Games:** Trivia (تريفيا) · Closest Number (أقرب رقم) · Who Among Us (مين فينا؟) · Spy (الجاسوس) · Name-Animal-Plant-Thing (اسم حيوان نبات جماد) · Mafia (المافيا)
+**Games (9):** Trivia · True or False · Closest Number · Who Among Us · Who's the Liar (bluff) · Spy · Name-Animal-Plant-Thing · Charades · Mafia
+**Question packs (15):** Geography, Capitals, Flags, Science, History, Syria & the Levant, TV series, Sports, Tech, Food, Misc, Riddles, Shami proverbs, Emoji guess, plus your own "أسئلة الشلة"
 There's also a **"أسئلة الشلة"** button where friends write trivia questions about each other.
 
 ## Files
