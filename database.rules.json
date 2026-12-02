@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "rooms": {
+      ".read": true,
+      ".write": true,
+      ".indexOn": ["createdAt"]
+    },
+    "custom": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
