@@ -40,3 +40,6 @@ If `config.js` is left as `null`, the app runs in **demo mode**. Open it in seve
 
 ## Custom pack mix (trivia)
 The host picks 1 to 10 packs for each trivia game. Questions are split evenly across the chosen packs (e.g. 15 questions from 3 packs = 5 from each), with difficulty mixed and no repeats in the room. The next game can use a completely different mix.
+
+## Typed answers mode (trivia)
+In trivia settings the host can choose **كتابة الجواب** instead of 4 choices. Players type their answer and can keep trying until they get it right or time runs out. Small spelling mistakes, ال, hamza forms, Arabic/English digits and short forms of long names are accepted. Points go by finishing order: 1st = 5 × number of players, then 5 less for each place (minimum 5). With 4 players: 20, 15, 10, 5.
