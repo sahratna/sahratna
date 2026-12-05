@@ -8,6 +8,7 @@ There's also a **"أسئلة الشلة"** button where friends write trivia que
 
 ## Files
 - `index.html`: the whole app
+- `content_en.js`: English translations, matched to each Arabic question by its exact text. A new Arabic question without a translation shows in Arabic for English players.
 - `content.js`: all questions (623 trivia questions tagged easy=1, medium=2, hard=3), spy places, prompts and charades words. Edit freely: each trivia line is [difficulty, question, correct answer, wrong, wrong, wrong].
 - `config.js`: your Firebase settings
 - `database.rules.json`: Realtime Database rules
@@ -43,3 +44,9 @@ The host picks 1 to 10 packs for each trivia game. Questions are split evenly ac
 
 ## Typed answers mode (trivia)
 In trivia settings the host can choose **كتابة الجواب** instead of 4 choices. Players type their answer and can keep trying until they get it right or time runs out. Small spelling mistakes, ال, hamza forms, Arabic/English digits and short forms of long names are accepted. Points go by finishing order: 1st = 5 × number of players, then 5 less for each place (minimum 5). With 4 players: 20, 15, 10, 5.
+
+## English / Arabic
+Every player picks their own language with the **English / عربي** button (home screen, join screen and lobby). Arabic and English speakers can play in the same room: each phone shows the menus and questions in its own language. Typed answers are accepted in either language. The Shami proverbs pack and questions your group writes stay in Arabic. In Name-Animal-Plant-Thing, the host picks whether letters and categories are Arabic or English.
+
+## Scores between rounds
+After every question, each player sees their own place (e.g. "#7 of 15") plus the full scoreboard for everyone.

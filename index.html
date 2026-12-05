@@ -46,7 +46,7 @@ label{display:block;font-size:.9rem;color:var(--mut);margin:10px 2px 6px}
 .pl .e{font-size:1.4rem} .pl .n{flex:1;font-weight:700} .pl .s{font-weight:900;color:var(--gold)}
 .x{background:none;border:0;color:var(--mut);font-size:1.1rem;cursor:pointer;padding:2px 6px}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.g{border-radius:16px;padding:14px 12px;cursor:pointer;border:1px solid var(--line);background:var(--bg2);text-align:right;color:var(--tx);font:inherit}
+.g{border-radius:16px;padding:14px 12px;cursor:pointer;border:1px solid var(--line);background:var(--bg2);text-align:start;color:var(--tx);font:inherit}
 .g .gi{font-size:2rem} .g b{display:block;margin:4px 0 2px;font-size:1.05rem} .g span{font-size:.8rem;color:var(--mut);line-height:1.35;display:block}
 .g:disabled{opacity:.5;cursor:default}
 .timer{height:10px;background:var(--bg2);border-radius:99px;overflow:hidden;position:relative;margin:8px 0}
@@ -54,7 +54,7 @@ label{display:block;font-size:.9rem;color:var(--mut);margin:10px 2px 6px}
 .tnum{font-weight:900;color:var(--gold);font-size:1.1rem;min-width:2.5em;text-align:center}
 .q{font-size:1.45rem;font-weight:800;line-height:1.5;margin:10px 0 14px}
 .opts{display:grid;gap:10px}
-.opt{border:0;border-radius:15px;padding:16px;font:inherit;font-weight:800;color:#fff;text-align:right;cursor:pointer;display:flex;gap:10px;align-items:center;font-size:1.08rem}
+.opt{border:0;border-radius:15px;padding:16px;font:inherit;font-weight:800;color:#fff;text-align:start;cursor:pointer;display:flex;gap:10px;align-items:center;font-size:1.08rem}
 .opt .sh{font-size:1.1rem;opacity:.85}
 .o0{background:#e5484d}.o1{background:#3e63dd}.o2{background:#d5a015}.o3{background:#30a46c}
 .opt.dim{opacity:.35} .opt.pick{outline:4px solid #fff;outline-offset:-4px}
@@ -97,24 +97,62 @@ details summary{cursor:pointer;color:var(--mut);font-size:.9rem;margin:6px 0}
 <div id="app"><p class="c mut" style="margin-top:40vh">...جاري التحميل</p></div>
 <script src="config.js"></script>
 <script src="content.js"></script>
+<script src="content_en.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" async></script>
 <script>
 'use strict';
 /* ================= أدوات ================= */
 const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// esc: نص المستخدم/المحتوى — بيتعلّم بعلامات مخفية حتى ما يترجمه قاموس الواجهة
+const MK_O='\u2063', MK_C='\u2064';
+const esc = s => MK_O + String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) + MK_C;
+const prot = s => MK_O + String(s ?? '') + MK_C;
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const clean = v => v === undefined ? null : JSON.parse(JSON.stringify(v));
 const arr = v => Array.isArray(v) ? v : (v ? Object.values(v) : []);
 const EMOJIS = ['😎','🦊','🐼','🐯','🦁','🐸','🐵','🦄','🐙','🐧','🦉','🐝','🍉','🌶️','⚡','🔥','🎩','👑','🤠','🥷','👽','🤖','🐢','🦖'];
-function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2200); }
+function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=tr(m); document.body.appendChild(t); setTimeout(()=>t.remove(),2200); }
 function ask(msg){ return new Promise(ok=>{ const d=document.createElement('div'); d.className='sheet'; d.style.alignItems='center';
-  d.innerHTML='<div style="border-radius:22px;margin:16px;max-width:420px"><p style="font-size:1.1rem;font-weight:700;margin:4px 0 16px"></p><div class="row"><button class="btn" data-y>أكيد</button><button class="btn sec" data-n>لا</button></div></div>';
-  d.querySelector('p').textContent=msg; document.body.appendChild(d);
+  d.innerHTML='<div style="border-radius:22px;margin:16px;max-width:420px"><p style="font-size:1.1rem;font-weight:700;margin:4px 0 16px"></p><div class="row"><button class="btn" data-y>'+L('أكيد','Yes')+'</button><button class="btn sec" data-n>'+L('لا','No')+'</button></div></div>';
+  d.querySelector('p').textContent=tr(msg); document.body.appendChild(d);
   d.addEventListener('click',e=>{ e.stopPropagation(); if(e.target.closest('[data-y]')){ d.remove(); ok(true); } else if(e.target.closest('[data-n]')||e.target===d){ d.remove(); ok(false); } }); }); }
 function loadScript(src){ return new Promise((ok,no)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=no; document.head.appendChild(s); }); }
+
+
+/* ================= اللغة / Language ================= */
+// قاموس الواجهة: الترجمة الإنجليزية لكل نص بالواجهة. المحتوى (أسئلة، أسماء) بيترجم من content_en.js
+const TR = {"تريفيا بالكتابة: الترتيب حسب السرعة — الأول 5 × عدد اللاعبين، وكل ترتيب بعده أقل بـ": "Typed trivia: ranked by speed — 1st gets 5 × number of players, each place after gets 5 less", "بوضع الكتابة: اكتب الجواب وجرّب قد ما بدك — الأول بياخد أكثر حسب عدد اللاعبين": "In typing mode: type the answer and try as often as you like — the first to get it scores most, based on the number of players", "هالباقة فاضية بالبداية — أي حدا بالغرفة بيقدر يضيف أسئلة عن الشلة من زر": "This pack starts empty — anyone in the room can add questions about the group with the button", "وضع التجربة: بيشتغل بين تبويبات نفس الجهاز بس، وفيك تضيف لاعبين وهميين": "Demo mode: works between tabs on the same device only, and you can add test players", "للعبة التريفيا — المضيف بيختار لحد 10 باقات وبتنخلط الأسئلة منهن": "For trivia — the host picks up to 10 packs and questions are mixed from them", "اكتب جواب كذب مقنع — واكشف الجواب الحقيقي بين أكاذيب أصحابك": "Write a convincing fake answer — then spot the real one among your friends' lies", "الجاسوس بيربح إذا هرب أو عرف المكان — الفريق الرابح كل واحد": "The spy wins by escaping or guessing the place — each winner gets", "كل ليلة انت وجماعتك بتختاروا مين يطلع. لا تنكشفوا بالنهار!": "Each night you and your team choose who's out. Don't get caught during the day!", "واحد بيمثّل الكلمة اللي عتلفونه والباقي بيخمّنوا بصوت عالي": "One player acts out the word on their phone, everyone else shouts guesses", "خلّي التلفون بإيدك وما حدا يشوفه. لما تكون جاهز اضغط ابدأ.": "Keep the phone in your hand and don't let anyone see. Tap start when ready.", "بيطلع بفئة \"أسئلة الشلة\" بالتريفيا — اكتب أسئلة عن بعضكن!": "Shows up in the \"Friends' questions\" trivia pack — write questions about each other!", "اسألوا بعض أسئلة عن المكان بدون ما تفضحوه. يبدأ بالسؤال:": "Ask each other questions about the place without giving it away. First to ask:", "المضيف بيختار من باقة لـ 10 باقات والأسئلة بتنوزّع عليهن": "The host picks 1 to 10 packs and questions are split evenly between them", "فيك تجرّب قد ما بدك لحتى يخلص الوقت. الأسرع بياخد أكثر.": "Try as many times as you like until time runs out. Faster = more points.", "خلصت الأسئلة الجديدة بهالاختيار — رجعنا نخلطها من جديد": "No new questions left in this selection — reshuffling from the start", "كل ليلة اختار حدا تحميه من المافيا (فيك تحمي حالك).": "Each night choose someone to protect from the mafia (you can protect yourself).", "كل واحد بياخد دور سري: مافيا، دكتور، محقق أو مواطن": "Everyone gets a secret role: mafia, doctor, detective or citizen", "التطبيق هو الراوي — الفريق الرابح كل واحد 10 نقاط": "The app is the narrator — each winner gets 10 points", "حرف واحد وكل الفئات — أول واحد بيخلص بيقول ستوب!": "One letter, all categories — first to finish shouts stop!", "بونص (الأسرع، الجواب الدقيق، كل حدا صدّق كذبتك)": "Bonus (fastest, exact answer, each person fooled by your lie)", "صوّتوا على بعض — اللي بيتوقع رأي الشلة بياخد": "Vote for each other — predicting the group's pick gets", "الأقرب بياخد 10 نقاط، والجواب الدقيق بالضبط": "Closest gets 10 points, an exact answer gets", "أسئلة معلومات عامة، الأسرع بياخد نقاط أكثر": "General knowledge questions — faster answers score more", "بتسألوا بعض أسئلة عن المكان بدون ما تفضحوه": "You ask each other questions about the place without giving it away", "بنفس الإعدادات وأسئلة جديدة ما انلعبت قبل": "Same settings, new questions you haven't played", "كلكن بتعرفوا المكان إلا الجاسوس — اكشفوه!": "Everyone knows the place except the spy — find them!", "اضغط لتشوف/تخبّي (لا تخلي حدا يشوف شاشتك)": "Tap to show/hide (don't let anyone see your screen)", "كل ليلة اختار حدا وبتعرف إذا مافيا أو لا.": "Each night pick someone and find out if they're mafia.", "اكتب اسم، حيوان، نبات، جماد وبلاد بهالحرف": "Write a name, animal, plant, thing and country starting with that letter", "بالنهار ناقشوا وصوّتوا لتطلّعوا المافيا.": "During the day, discuss and vote the mafia out.", "جمل سريعة — صح أو غلط؟ الأسرع بياخد أكثر": "Quick statements — true or false? Faster scores more", "بعدين الكل بيختار الجواب اللي بيفكّره صح": "Then everyone picks the answer they think is real", "أدوار سرية عالتلفون، والتطبيق هو الراوي": "Secret roles on your phone, and the app is the narrator", "بس مقنع — كل واحد بيصدّقه بتاخد 5 نقاط": "but convincing — you get 5 points for each person who believes it", "بالنهار بتناقشوا وبتصوّتوا مين المافيا": "During the day you discuss and vote on who's mafia", "الأسئلة بتنختار عشوائياً كل مرة. الصح": "Questions are picked at random every time. Correct", "الكل جاوب — هلق بيطلع الجواب الصح...": "Everyone answered — revealing the answer...", "في خانات فاضية، متأكد بدك تقول ستوب؟": "Some boxes are empty — sure you want to call stop?", "السؤال بيطلع عتلفون الكل مع 4 خيارات": "The question appears on everyone's phone with 4 options", "سؤال جوابه رقم (مثلاً طول برج خليفة)": "A question whose answer is a number (e.g. the height of Burj Khalifa)", "سؤال متل \"مين فينا أكثر واحد بيتأخر؟": "A question like \"Who's always late?", "اللي صوّت متل الأغلبية بياخد 10 نقاط": "Voting with the majority gets 10 points", "سؤال — كل واحد من تلفونه، بدون تحميل": "questions — everyone on their own phone, nothing to install", "الدكتور أنقذ حدا الليلة! ما مات حدا": "The doctor saved someone tonight! Nobody died", "الكل بيعرف المكان إلا واحد: الجاسوس": "Everyone knows the place except one: the spy", "نقاط كل لعبة بتنجمع لمجموع السهرة.": "Points from every game add up to the night's total.", "خمّن الرقم — الأقرب للجواب بيربح": "Guess the number — closest wins", "وصف بالحكي (بدون ما تقول الكلمة)": "Describe it out loud (without saying the word)", "بالليل المافيا بتختار حدا تطلّعه": "At night the mafia chooses someone to take out", "رح تفتح غرفة وتعطي الكود لأصحابك": "You'll open a room and give the code to your friends", "كل واحد بيصوّت على حدا من الشلة": "Everyone votes for someone in the group", "المضيف رح يختار شو منلعب بعدين": "The host will choose what we play next", "نقاط، وأسرع واحد جاوب صح بياخد": "points, and the fastest correct answer gets", "واحد بيشوف كلمة عتلفونه بالسر": "One player secretly sees a word on their phone", "نجاح (جواب صح، فوز، تخمين صح)": "Success (right answer, win, correct guess)", "المضيف طلع — خليني أنا المضيف": "The host left — make me the host", "بيمثّلها بدون حكي أو بيوصفها": "They act it out silently or describe it", "مثلاً: شو أكلة أحمد المفضلة؟": "e.g. What's Ahmad's favourite food?", "حاول تعرف المكان من أسئلتهم": "Try to work out the place from their questions", "اضغط على أي جواب غلط لترفضه": "Tap any wrong answer to reject it", "كل واحد بيكتب جواب كذب مقنع": "Everyone writes a convincing fake answer", "بالآخر بتصوّتوا مين الجاسوس": "At the end you vote on who the spy is", "كتابة الجواب (بدون خيارات)": "Type the answer (no choices)", "ما في أسئلة بهالاختيار لسا": "No questions in this selection yet", "مدة النقاش بالنهار (دقائق)": "Daytime discussion (minutes)", "انت برا اللعبة — تابع بصمت": "You're out — watch quietly", "المضيف) عم يختار اللعبة...": "host) is choosing the game...", "العب نفس اللعبة مرة تانية": "Play the same game again", "مخلوط (سهل + متوسط + صعب)": "Mixed (easy + medium + hard)", "وين الجواب الحقيقي؟ (الصح": "Which answer is real? (correct", "جملة عالشاشة: صح ولا غلط؟": "A statement on screen: true or false?", "أول واحد بيخلص بيقول ستوب": "The first to finish calls stop", "الباقي بيخمّنوا بصوت عالي": "Everyone else shouts their guesses", "النقاط موحّدة بكل الألعاب": "Points work the same in every game", "سؤال بس — رح نلعبهن كلهن": "questions — we'll play them all", "معلومة غريبة وناقصة كلمة": "A strange fact with a missing word", "الجواب الفريد 10 والمكرر": "A unique answer gets 10, a repeated one", "ما اتفقتوا — ما طلع حدا": "No agreement — nobody is out", "أضف لاعب وهمي (للتجربة)": "Add a test player (demo)", "أضف سؤال لـ\"أسئلة الشلة": "Add a question to \"Friends' questions", "تصفير نقاط السهرة للكل؟": "Reset everyone's points for the night?", "اختار الباقات (من 1 لـ": "Choose packs (1 to", "الوقت لكل سؤال (ثانية)": "Time per question (seconds)", "اختار باقة وحدة عالأقل": "Choose at least one pack", "قال ستوب! خلّصوا بسرعة": "called stop! Finish quickly", "أجوبتك بتنحفظ تلقائياً": "Your answers save automatically", "كود الغرفة (من المضيف)": "Room code (from the host)", "باقة أسئلة — شوفها تحت": "question packs — see them below", "سهرتنا — مجانية وللشلة": "Sahratna — free, for friends", "الباقات المختارة فيها": "The chosen packs only have", "أكثر واحد بيعرف الشلة": "Knows the group best", "المضيف بيراجع الأجوبة": "The host is reviewing the answers", "اضغط لتشوف/تخبّي دورك": "Tap to show/hide your role", "وصّفها بدون ما تقولها": "Describe it without saying it", "، وكل واحد صدّق كذبتك": ", and each person who believed your lie", "رح تفتح غرفة وتبدأ بـ": "You'll open a room and start with", "استضف تريفيا بهالباقة": "Host trivia with this pack", "تعا العب معنا بسهرتنا": "Come play with us on Sahratna", "نام... المافيا صاحية": "Sleep... the mafia is awake", "ناقشوا: مين المافيا؟": "Discuss: who's the mafia?", "كل واحد بيكتب تخمينه": "Everyone writes their guess", "للممثل و10 للي عرفها": "for the actor and 10 for whoever guessed it", "اسم حيوان نبات جماد": "Name Animal Plant Thing", "الميتين ما بيصوّتوا": "The dead don't vote", "وقت الكتابة (ثانية)": "Writing time (seconds)", "نقاط، والأسرع بياخد": "points, and the fastest gets", "أو أكثر (الأحلى 6+)": "or more (best with 6+)", "مدة النقاش (دقائق)": "Discussion time (minutes)", "الجاسوس عرف المكان": "The spy guessed the place", "كل الأماكن الممكنة": "All possible places", "وقت كل دور (ثانية)": "Time per turn (seconds)", "ما في غرفة بهالكود": "No room with that code", "اختيار من 4 أجوبة": "Pick from 4 answers", "مش هيك، جرّب كمان": "Not quite — try again", "الجاسوس هرب منكن!": "The spy got away!", "في جاسوس بيناتكن!": "There's a spy among you!", "خمّن (فرصة وحدة!)": "Guess (one chance!)", "خلصنا — يلا تصويت": "Done — let's vote", "مافيا ومواطنين بس": "Mafia and citizens only", "مين بدكن تطلّعوا؟": "Who do you want out?", "مين بدك تحقق فيه؟": "Who do you want to investigate?", "ما مات حدا الليلة": "Nobody died tonight", "أكبر كذّاب بالشلة": "The group's biggest liar", "استعدّوا للتخمين!": "Get ready to guess!", "خمّنوا بصوت عالي!": "Shout your guesses!", "اختار لعبة تانية": "Choose another game", "لسا ما حدا عرفها": "Nobody has got it yet", "النتيجة النهائية": "Final results", "بيطلع حرف عشوائي": "A random letter appears", "كل كلمة بيعرفوها": "Each word guessed", "ما قدرنا نوصل لـ": "Couldn't connect to", "اكشف الجواب هلق": "Reveal the answer now", "ولا حدا جاوب صح": "Nobody got it right", "لسا عم يحاولوا:": "Still trying:", "كشفتوا الجاسوس!": "You caught the spy!", "ربحوا المواطنين": "The citizens win", "شفت دوري — جاهز": "Seen my role — ready", "هاد الجواب الصح": "That's the right answer", "كم دور لكل لاعب": "Turns per player", "مثّلها بدون حكي": "Act it out without talking", "سؤال جديد للشلة": "New question for the group", "عبّي كل الخانات": "Fill in all the fields", "ما لحقت تعرفها": "You didn't get it in time", "شوف دورك بالسر": "Check your role in secret", "تمثيل بدون حكي": "Silent acting", "استضف بهاللعبة": "Host this game", "عم نوصل للغرفة": "Connecting to the room", "طلعت من الغرفة": "You left the room", "اختيار عشوائي": "Random pick", "، والأسرع +5.": ", fastest +5.", "لسا عم يفكروا": "Still thinking", "ما لحقت تجاوب": "You ran out of time", "اكتب جوابك...": "Type your answer...", "ولا حدا عرفها": "Nobody got it", "الوقت (ثانية)": "Time (seconds)", "الجولة الجاية": "Next round", "المافيا — يوم": "Mafia — day", "مين بدك تحمي؟": "Who do you want to protect?", "تسجّل اختيارك": "Your choice is saved", "المافيا طلّعت": "The mafia took out", "اكتب كذبتك...": "Write your lie...", "خلّاكن تعرفوا": "got you to guess", "باقات الأسئلة": "Question packs", "بتكتبوها انتو": "You write them", "الكود 4 أرقام": "The code is 4 digits", "تعا العب معنا": "Come play with us", "خلصوا البوتات": "No more test players", "لاعبين عالأقل": "players at least", "مسح الاختيار": "Clear selection", "طريقة الجواب": "Answer mode", "قفلوا جوابهن": "Locked in", "الجواب الصح:": "Correct answer:", "ولا حدا جاوب": "Nobody answered", "الجاسوس خمّن": "The spy guessed", "مجموع السهرة": "Night total", "انت الجاسوس!": "You're the spy!", "عرفت المكان؟": "Know the place?", "مين الجاسوس؟": "Who's the spy?", "فرصة وحدة بس": "only one chance", "دكتور + محقق": "Doctor + detective", "ربحت المافيا": "The mafia wins", "مين الكذّاب؟": "Who's the Liar?", "تمثيل وتخمين": "Charades", "تخطّي هالدور": "Skip this turn", "لاعب أو أكثر": "1 player or more", "تصفير النقاط": "Reset points", "انضاف السؤال": "Question added", "عدد الأسئلة": "Number of questions", "أسئلة الشلة": "Friends' questions", "جوابك مقفول": "Your answer is locked", "الجواب الصح": "Correct answer", "عدد الجولات": "Number of rounds", "اكتب رقم...": "Type a number...", "ما حدا صوّت": "Nobody voted", "ربح الجاسوس": "The spy wins", "الجاسوس كان": "The spy was", "كيف تلعبوا:": "How to play:", "افتح الغرفة": "Open the room", "كيف بتنلعب:": "How to play:", "شارك الرابط": "Share link", "نقاط السهرة": "Night points", "كيف بتنلعب؟": "How to play?", "انسخ الرابط": "Link copied", "الحد الأقصى": "Maximum", "وضع التجربة": "Demo mode", "كنت الأسرع": "You were fastest", "جاوبوا صح:": "Got it right:", "ربحت الشلة": "The group wins", "صح ولا غلط": "True or False", "اكتب كذبة!": "write a lie!", "وصف بالحكي": "Describe out loud", "مين عرفها؟": "Who guessed it?", "خلص الوقت!": "Time's up!", "استضف سهرة": "Host a night", "ادخل لغرفة": "Join a room", "كود الغرفة": "Room code", "أضف سؤال\".": "Add question\".", "من الصالة.": "from the lobby.", "اختار لعبة": "Choose a game", "مين فينا؟": "Who Among Us?", "انت لحالك": "you're alone", "يلا تصويت": "Let's vote", "عدد الجمل": "Number of statements", "اكتب جواب": "Write a", "لقيت الصح": "Found the real one", "باقة فيها": "packs with", "ادخل بكود": "Join with code", "أجوبة غلط": "Wrong answers", "اكتب اسمك": "Enter your name", "أقرب رقم": "Closest Number", "اكتب رقم": "Type a number", "دكتور بس": "Doctor only", "العايشين": "Alive", "شو اسمك؟": "What's your name?", "ناطرين:": "waiting for:", "الصعوبة": "Difficulty", "النتيجة": "Results", "عرفتها!": "You got it!", "رح تاخد": "you'll get", "الترتيب": "Ranking", "صوّتلو:": "Voted for them:", "الجاسوس": "Spy", "التصويت": "Votes", "هالجولة": "This round", "المافيا": "Mafia", "الأدوار": "Roles", "جماعتك:": "Your team:", "الحقيقة": "The truth", "صدّقوها": "Believed it", "اكتب شي": "Write something", "الطريقة": "Mode", "عرفتوا:": "You guessed:", "أو أكثر": "or more", "ألعاب و": "games, ", "الألعاب": "Games", "تريفيا": "Trivia", "عرفوها": "Got it", "ترتيبك": "Your place", "الجواب": "The answer", "المكان": "The place", "متأكد؟": "Sure?", "النهار": "Day", "ما حدا": "Nobody", "كذبتك)": "your lie)", "كتبها:": "Written by:", "أمثلة:": "Examples:", "سهرتنا": "Sahratna", "واتساب": "WhatsApp", "السؤال": "The question", "متوسط": "Medium", "تخطّي": "Skip", "جوابك": "Your answer", "وربح!": "and won!", "وغلط!": "and got it wrong!", "الحرف": "Letter", "ستوب!": "Stop!", "مافيا": "Mafia", "دكتور": "Doctor", "مواطن": "Citizen", "الليل": "Night", "كذبتك": "Your lie", "الفئة": "Category", "عرفوا": "Guessed", "يوصّف": "describing", "يمثّل": "acting", "كلمات": "words", "دقايق": "min", "دقيقة": "min", "إغلاق": "Close", "الشلة": "The group", "إلغاء": "Cancel", "تطلّع": "Remove", "باقات": "packs", "أكيد": "Yes", "جاوب": "Answered", "سؤال": "questions", "جرّب": "Try", "ثبّت": "Lock in", "جولة": "Round", "بحرف": "starting with", "فريد": "unique", "مكرر": "repeated", "محقق": "Detective", "بريء": "innocent", "عايش": "Alive", "جاهز": "Ready", "دوري": "My role", "كان:": "was:", "الكل": "All", "ابدأ": "Start", "رجوع": "Back", "لهلق": "so far", "كلمة": "word", "اسمك": "Your name", "باقة": "Pack", "ادخل": "Join", "فيها": "has", "خروج": "Leave", "بدها": "Needs", "سهل": "Easy", "صعب": "Hard", "صح!": "Correct!", "غلط": "Wrong", "ميت": "Dead", "طلع": "Out:", "كذب": "fake", "دور": "Turn", "باس": "Pass", "إلك": "for you", "حفظ": "Save", "لا": "No", "من": "of", "صح": "Correct", "عم": "is"};
+const TR_KEYS = Object.keys(TR).sort((a,b)=>b.length-a.length);
+const EN = window.CONTENT_EN || {};
+const L = (ar,en) => S.lang==='en' ? en : ar;            // نص بلغتين بالكود مباشرة
+const tx = (ar,en) => (S.lang==='en' && en) ? en : ar;   // محتوى: الإنجليزي إذا موجود، وإلا العربي
+function trText(t){ if(!/[\u0600-\u06FF]/.test(t)) return t; for(const k of TR_KEYS){ if(t.indexOf(k)>=0) t=t.split(k).join(TR[k]); }
+  if (window.__trAudit) (t.match(/[\u0600-\u06FF][^<>]*/g)||[]).forEach(m=>window.__trAudit.add(m.slice(0,60))); return t; }
+function tr(html){
+  html=String(html); let out='', depth=0, buf='';
+  const flush=()=>{ if(!buf) return; out += (S.lang==='en' && depth===0) ? trText(buf) : buf; buf=''; };
+  for (const ch of html) { if (ch===MK_O){ flush(); depth++; } else if (ch===MK_C){ flush(); depth=Math.max(0,depth-1); } else buf+=ch; }
+  flush(); return out;
+}
+const packName = n => tx(n, EN.packs&&EN.packs[n]&&EN.packs[n][0]);
+const packDesc = n => tx(CONTENT.packs[n]?CONTENT.packs[n].d:'', EN.packs&&EN.packs[n]&&EN.packs[n][1]);
+const whoTxt = s => tx(s, EN.who&&EN.who[s]);
+const spyTxt = s => tx(s, EN.spy&&EN.spy[s]);
+const chCat = c => tx(c, EN.charades&&EN.charades[c]&&EN.charades[c][0]);
+function chTxt(w){ if(S.lang!=='en'||!EN.charades) return w; for(const c in EN.charades){ const m=EN.charades[c][1]; if(m[w]) return m[w]; } return w; }
+// ربط الترجمات بالمحتوى العربي
+function mergeEN(){
+  const T=EN.trivia||{}; CONTENT.trivia.forEach(q=>{ const e=T[q.q]; if(e){ q.qe=e[0]; q.ae=e.slice(1); } });
+  (CONTENT.trueFalse||[]).forEach(x=>{ if(EN.tf&&EN.tf[x.q]) x.qe=EN.tf[x.q]; });
+  (CONTENT.numbers||[]).forEach(x=>{ const e=EN.numbers&&EN.numbers[x.q]; if(e){ x.qe=e[0]; x.ue=e[1]||''; } });
+  (CONTENT.bluff||[]).forEach(x=>{ const e=EN.bluff&&EN.bluff[x.q]; if(e){ x.qe=e[0]; x.ae=e[1]; } });
+}
+function applyLang(){
+  document.documentElement.lang=S.lang; document.documentElement.dir=S.lang==='en'?'ltr':'rtl';
+  document.title=L('سهرتنا — ألعاب الشلة','Sahratna — party games');
+}
 
 /* ================= قاعدة البيانات ================= */
 // وضع التجربة: localStorage + تزامن بين التبويبات
@@ -164,7 +202,7 @@ async function FireDB(cfg){
 const memStore=(()=>{ const m={}; return { getItem:k=>k in m?m[k]:null, setItem:(k,v)=>{m[k]=String(v);}, removeItem:k=>{delete m[k];} }; })();
 const safeStore=n=>{ try{ const st=window[n]; st.setItem('_t','1'); st.removeItem('_t'); return st; }catch(e){ return memStore; } };
 const IDS = window.FIREBASE_CONFIG ? safeStore('localStorage') : safeStore('sessionStorage');
-const S = { db:null, me:null, code:null, room:null, unsub:null, lock:-1, ui:{}, lastHtml:'', cfg:{}, marks:{} };
+const S = { lang:(localStorage.getItem('sahra_lang')||((navigator.language||'').toLowerCase().startsWith('ar')?'ar':'en')), db:null, me:null, code:null, room:null, unsub:null, lock:-1, ui:{}, lastHtml:'', cfg:{}, marks:{} };
 const rp = () => 'rooms/' + S.code;
 const G = () => S.room && S.room.game;
 const isHost = () => S.room && S.room.host === S.me.id;
@@ -212,9 +250,14 @@ function board(room, pts, limit){
   const list = ps.map(p=>[p,(pts&&pts[p])||0]).sort((a,b)=>b[1]-a[1]).slice(0, limit||99);
   return `<div class="players">${list.map(([p,s],i)=>`<div class="pl ${p===S.me.id?'me':''}"><span class="mut" style="width:1.4em">${i+1}</span><span class="e">${P(p).emoji}</span><span class="n">${esc(P(p).name)}</span><span class="s">${s}</span></div>`).join('')}</div>`;
 }
+function standings(room, pts){
+  const ps=pids(room), list=ps.map(p=>[p,(pts&&pts[p])||0]).sort((a,b)=>b[1]-a[1]), r=list.findIndex(x=>x[0]===S.me.id);
+  const me = r>=0 ? `<div class="verdict ok" style="margin:12px 0 0;background:#3a2c18"><b>${L('ترتيبك','Your place')} #${r+1} ${L('من','of')} ${list.length}</b><div class="sm" style="margin-top:2px">${list[r][1]} ${L('نقطة','points')}</div></div>` : '';
+  return `${me}<div class="card">${board(room,pts)}</div>`;
+}
 function waitingFor(room, list){
   const inp=inputs(room); const left=online(room,list).filter(p=>inp[p]==null);
-  return `<p class="c mut sm">جاوب ${online(room,list).length-left.length} من ${online(room,list).length}${left.length && left.length<=4 ? ' — ناطرين: '+left.map(p=>esc(P(p).name)).join('، ') : ''}</p>`;
+  return `<p class="c mut sm">جاوب ${online(room,list).length-left.length} من ${online(room,list).length}${left.length && left.length<=4 ? ' — ناطرين: '+left.map(p=>esc(P(p).name)).join(L('، ',', ')) : ''}</p>`;
 }
 function podium(room, pts){
   const top = (S.room.game.ps||[]).map(p=>[p,(pts&&pts[p])||0]).sort((a,b)=>b[1]-a[1]);
@@ -263,7 +306,7 @@ GAMES.trivia = {
     if (!S.ui.packs) S.ui.packs=[];
     const sel=S.ui.packs, names=Object.keys(CONTENT.packs);
     return `<div class="top" style="margin-top:10px"><label style="margin:0">اختار الباقات (من 1 لـ ${MAX_PACKS})</label><span class="badge">${sel.length}/${MAX_PACKS}</span></div>
-    <div class="chips">${names.map(n=>`<button class="chip ${sel.includes(n)?'on':''}" data-act="togPack" data-arg="${esc(n)}">${CONTENT.packs[n].i} ${esc(n)}</button>`).join('')}</div>
+    <div class="chips">${names.map(n=>`<button class="chip ${sel.includes(n)?'on':''}" data-act="togPack" data-arg="${esc(n)}">${CONTENT.packs[n].i} ${esc(packName(n))}</button>`).join('')}</div>
     <div class="row" style="margin-top:8px"><button class="btn sm sec grow" data-act="randPacks">اختيار عشوائي</button><button class="btn sm ghost grow" data-act="clearPacks">مسح الاختيار</button></div>
     <input type="hidden" id="s_cat" value="${esc(sel.join('|'))}">
     <label>طريقة الجواب</label><select id="s_ans" data-keep><option value="choice">اختيار من 4 أجوبة</option><option value="type">كتابة الجواب (بدون خيارات)</option></select>
@@ -288,7 +331,8 @@ GAMES.trivia = {
     pools.forEach((p,pi)=>{ const q = base + (extra>0 ? (extra--,1) : 0); picked.push(...fresh('trivia', p, Math.min(q,p.length), (pp,k)=>pickMixed(pp, k, !dif, pi))); });
     // إذا باقة كانت صغيرة، منكمّل من الباقات التانية
     for (const p of pools) { if (picked.length>=want) break; const rest=p.filter(q=>!picked.includes(q)); picked.push(...fresh('trivia', rest, Math.min(want-picked.length, rest.length))); }
-    const qs = shuffle(picked).map(q=>{ const o=shuffle(q.a.map((t,i)=>({t,i}))); return { c:q.c, d:q.d||2, q:q.q, o:o.map(x=>x.t), k:o.findIndex(x=>x.i===0) }; });
+    const qs = shuffle(picked).map(q=>{ const o=shuffle(q.a.map((t,i)=>({t,i}))); const r={ c:q.c, d:q.d||2, q:q.q, o:o.map(x=>x.t), k:o.findIndex(x=>x.i===0) };
+      if (q.qe && q.ae) { r.qe=q.qe; r.oe=o.map(x=>q.ae[x.i]); } return r; });
     return { qs, i:0, sec, mode:typing?'type':'choice', phase:'q', endsAt:S.db.now()+sec*1000, pts:{} };
   },
   tick(room){
@@ -317,16 +361,16 @@ GAMES.trivia = {
   view(room){
     const g=room.game, q=g.qs[g.i], shapes=['▲','◆','●','■'];
     if (g.phase==='end') return endView(room,'🏆 النتيجة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
-    const head = `<div class="top"><span class="row" style="gap:6px"><span class="badge">${esc(q.c)}</span>${q.d&&g.type!=='tf'?`<span class="badge">${DIF[q.d][1]} ${DIF[q.d][0]}</span>`:''}</span><span class="pill">سؤال ${g.i+1}/${g.qs.length}</span></div>`;
+    const head = `<div class="top"><span class="row" style="gap:6px"><span class="badge">${esc(packName(q.c))}</span>${q.d&&g.type!=='tf'?`<span class="badge">${DIF[q.d][1]} ${DIF[q.d][0]}</span>`:''}</span><span class="pill">${L('سؤال','Question')} ${g.i+1}/${g.qs.length}</span></div>`;
     if (g.mode==='type') return GAMES.trivia.typeView(room, head);
     if (g.phase==='q') {
       const mine=myIn(room);
-      if (!mine) return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(q.q)}</div>
-      <div class="opts">${q.o.map((o,i)=>`<button class="opt o${i}" data-act="tAns" data-arg="${i}"><span class="sh">${shapes[i]}</span>${esc(o)}</button>`).join('')}</div>${hostBtn('skip','⏭️ تخطّي')}`;
+      if (!mine) return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(tx(q.q,q.qe))}</div>
+      <div class="opts">${q.o.map((o,i)=>`<button class="opt o${i}" data-act="tAns" data-arg="${i}"><span class="sh">${shapes[i]}</span>${esc(tx(o,q.oe&&q.oe[i]))}</button>`).join('')}</div>${hostBtn('skip','⏭️ تخطّي')}`;
       // صفحة الانتظار: الجواب مقفول، وبتشوف أجوبة اللي قفلوا ومين لسا
       const inp=inputs(room), on=online(room,g.ps), done=on.filter(p=>inp[p]), left=on.filter(p=>!inp[p]);
-      const chip=i=>`<span class="ochip o${i}">${shapes[i]} ${esc(q.o[i])}</span>`;
-      return `${head}${timerHtml(g,g.sec*1000)}<div class="q" style="font-size:1.15rem">${esc(q.q)}</div>
+      const chip=i=>`<span class="ochip o${i}">${shapes[i]} ${esc(tx(q.o[i],q.oe&&q.oe[i]))}</span>`;
+      return `${head}${timerHtml(g,g.sec*1000)}<div class="q" style="font-size:1.15rem">${esc(tx(q.q,q.qe))}</div>
       <div class="card c fx"><div class="mut sm">🔒 جوابك مقفول</div><div style="margin-top:8px">${chip(mine.a)}</div></div>
       <div class="card"><div class="top"><b>قفلوا جوابهن</b><span class="badge">${done.length}/${on.length}</span></div>
         ${done.map(p=>`<div class="ans"><span class="t">${pname(p)}</span>${chip(inp[p].a)}</div>`).join('')}</div>
@@ -336,16 +380,16 @@ GAMES.trivia = {
     }
     const ans=g.ans||{}, mine=ans[S.me.id], got=(g.res||{})[S.me.id];
     const right=Object.keys(g.res||{});
-    return `${head}<div class="q">${esc(q.q)}</div>
+    return `${head}<div class="q">${esc(tx(q.q,q.qe))}</div>
       <div class="opts">${q.o.map((o,i)=>{ const isK=i===q.k, isMine=mine&&mine.a===i;
-        return `<div class="opt ${isK?'right':(isMine?'wrong':'gray')}"><span class="sh">${isK?'✓':(isMine?'✗':shapes[i])}</span>${esc(o)}${isK?'<span class="tg">الجواب الصح</span>':(isMine?'<span class="tg">جوابك</span>':'')}</div>`; }).join('')}</div>
+        return `<div class="opt ${isK?'right':(isMine?'wrong':'gray')}"><span class="sh">${isK?'✓':(isMine?'✗':shapes[i])}</span>${esc(tx(o,q.oe&&q.oe[i]))}${isK?'<span class="tg">الجواب الصح</span>':(isMine?'<span class="tg">جوابك</span>':'')}</div>`; }).join('')}</div>
       <div class="verdict fx ${got?'ok':'no'}">${got?`<b>✅ صح! +${got}</b>${got>10?'<div class="sm">⚡ كنت الأسرع</div>':''}`
-        :`<b>${mine?'❌ غلط':'⏰ ما لحقت تجاوب'}</b><div style="margin-top:4px">الجواب الصح: <b>${esc(q.o[q.k])}</b></div>`}</div>
-      <p class="c mut sm">${right.length?'جاوبوا صح: '+right.map(p=>esc(P(p).name)).join('، '):'ولا حدا جاوب صح 😅'}</p>
-      <div class="card">${board(room,g.pts,5)}</div>`;
+        :`<b>${mine?'❌ غلط':'⏰ ما لحقت تجاوب'}</b><div style="margin-top:4px">الجواب الصح: <b>${esc(tx(q.o[q.k],q.oe&&q.oe[q.k]))}</b></div>`}</div>
+      <p class="c mut sm">${right.length?'جاوبوا صح: '+right.map(p=>esc(P(p).name)).join(L('، ',', ')):'ولا حدا جاوب صح 😅'}</p>
+      ${standings(room,g.pts)}`;
   },
   typeView(room, head){
-    const g=room.game, q=g.qs[g.i], ansTxt=q.o[q.k], inp=inputs(room), on=online(room,g.ps);
+    const g=room.game, q=g.qs[g.i], ansTxt=tx(q.o[q.k],q.oe&&q.oe[q.k]), inp=inputs(room), on=online(room,g.ps);
     const P=g.ps.length, rankPts=r=>Math.max(5,5*(P-r));
     if (g.phase==='q') {
       const mine=myIn(room), done=on.filter(p=>inp[p]&&inp[p].ok).sort((a,b)=>inp[a].t-inp[b].t), left=on.filter(p=>!(inp[p]&&inp[p].ok));
@@ -354,28 +398,28 @@ GAMES.trivia = {
         ${done.map((p,r)=>`<div class="ans"><span class="mut" style="width:1.6em">#${r+1}</span><span class="t">${pname(p)}</span><span class="tag t10">+${rankPts(r)}</span></div>`).join('')||'<p class="mut sm">لسا ما حدا عرفها</p>'}
         ${left.length?`<p class="sm" style="margin:10px 0 4px"><b>لسا عم يحاولوا:</b></p><div class="places">${left.map(p=>`<span>${pname(p)}</span>`).join('')}</div>`:''}</div>`;
       if (mine && mine.ok) { const r=done.indexOf(S.me.id);
-        return `${head}${timerHtml(g,g.sec*1000)}<div class="q" style="font-size:1.15rem">${esc(q.q)}</div>
+        return `${head}${timerHtml(g,g.sec*1000)}<div class="q" style="font-size:1.15rem">${esc(tx(q.q,q.qe))}</div>
         <div class="verdict ok fx"><b>✅ عرفتها! ${esc(ansTxt)}</b><div class="sm" style="margin-top:4px">ترتيبك #${r+1} — رح تاخد +${rankPts(r)}</div></div>
         ${progress}${hostBtn('skip','⏭️ اكشف الجواب هلق')}`; }
-      return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(q.q)}</div>
+      return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(tx(q.q,q.qe))}</div>
         <div class="row"><input id="tans" data-keep placeholder="اكتب جوابك..." autocomplete="off" style="font-size:1.15rem"><button class="btn" style="width:auto" data-act="tType">جرّب</button></div>
         <p class="mut sm" style="margin:6px 2px">فيك تجرّب قد ما بدك لحتى يخلص الوقت. الأسرع بياخد أكثر.</p>
         ${guesses.length?`<div class="places">${guesses.map(x=>`<span style="text-decoration:line-through">❌ ${esc(x)}</span>`).join('')}</div>`:''}
         ${progress}${hostBtn('skip','⏭️ اكشف الجواب هلق')}`;
     }
     const res=g.res||{}, got=res[S.me.id], order=arr(g.order);
-    return `${head}<div class="q">${esc(q.q)}</div>
+    return `${head}<div class="q">${esc(tx(q.q,q.qe))}</div>
       <div class="card c fx"><div class="mut sm">الجواب الصح</div><div class="big" style="font-size:2.2rem;color:var(--teal)">${esc(ansTxt)}</div></div>
       <div class="verdict ${got?'ok':'no'}">${got?`<b>✅ عرفتها! +${got}</b>`:'<b>❌ ما لحقت تعرفها</b>'}</div>
       <div class="card"><b>الترتيب</b>${order.map((p,r)=>`<div class="ans"><span class="mut" style="width:1.6em">#${r+1}</span><span class="t">${pname(p)}</span><span class="tag t10">+${res[p]}</span></div>`).join('')||'<p class="c mut">ولا حدا عرفها 😅</p>'}</div>
-      <div class="card">${board(room,g.pts,5)}</div>`;
+      ${standings(room,g.pts)}`;
   },
   acts:{
     tAns(i){ const g=G(); if(g.phase!=='q'||myIn(S.room)) return; submit({ a:+i, t:S.db.now() }); },
     tType(){ const g=G(); if(!g||g.phase!=='q'||(myIn(S.room)&&myIn(S.room).ok)) return;
       const el=$('#tans'), v=(el.value||'').trim(); if(!v) return;
       const q=g.qs[g.i];
-      if (checkAnswer(v, q.o[q.k])) { el.value=''; submit({ ok:true, t:S.db.now() }); }
+      if (checkAnswer(v, q.o[q.k]) || (q.oe && checkAnswer(v, q.oe[q.k]))) { el.value=''; submit({ ok:true, t:S.db.now() }); }
       else { if(S.ui.gStep!==g.step){ S.ui.gStep=g.step; S.ui.guesses=[]; } S.ui.guesses.push(v); el.value=''; toast('❌ مش هيك، جرّب كمان'); if(navigator.vibrate) navigator.vibrate(80); render(); setTimeout(()=>{ const e=$('#tans'); if(e) e.focus(); },30); } },
     skip: skipNow
   }
@@ -407,14 +451,14 @@ GAMES.numbers = {
     if (g.phase==='end') return endView(room,'🎯 النتيجة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
     const head=`<div class="top"><span class="badge">🎯 أقرب رقم</span><span class="pill">${g.i+1}/${g.qs.length}</span></div>`;
     if (g.phase==='q') { const mine=myIn(room);
-      return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(q.q)}</div>
-      ${mine?`<div class="card c"><div class="mut">جوابك</div><div class="big" style="font-size:3rem">${esc(mine.v)}</div><span class="mut">${esc(q.u)}</span></div>${waitingFor(room,g.ps)}`
-      :`<div class="row"><input id="num" data-keep type="number" inputmode="decimal" placeholder="اكتب رقم..." style="font-size:1.4rem;text-align:center"><span class="mut">${esc(q.u)}</span></div>
+      return `${head}${timerHtml(g,g.sec*1000)}<div class="q">${esc(tx(q.q,q.qe))}</div>
+      ${mine?`<div class="card c"><div class="mut">جوابك</div><div class="big" style="font-size:3rem">${esc(mine.v)}</div><span class="mut">${esc(tx(q.u,q.ue))}</span></div>${waitingFor(room,g.ps)}`
+      :`<div class="row"><input id="num" data-keep type="number" inputmode="decimal" placeholder="اكتب رقم..." style="font-size:1.4rem;text-align:center"><span class="mut">${esc(tx(q.u,q.ue))}</span></div>
       <button class="btn" data-act="nAns" style="margin-top:10px">✔️ ثبّت</button>`}${hostBtn('skip','⏭️ تخطّي')}`; }
     const res=g.res||{};
-    return `${head}<div class="q">${esc(q.q)}</div><div class="card c fx"><div class="mut">الجواب</div><div class="big">${q.n}</div><div class="mut">${esc(q.u)}</div></div>
+    return `${head}<div class="q">${esc(tx(q.q,q.qe))}</div><div class="card c fx"><div class="mut">الجواب</div><div class="big">${q.n}</div><div class="mut">${esc(tx(q.u,q.ue))}</div></div>
       ${arr(g.list).map(x=>`<div class="ans"><span>${pname(x.p)}</span><span class="t" style="text-align:left;direction:ltr">${x.v}</span><span class="mut sm">±${+x.d.toFixed(2)}</span>${res[x.p]?`<span class="tag t10">+${res[x.p]}</span>`:''}</div>`).join('')||'<p class="c mut">ولا حدا جاوب</p>'}
-      <div class="card">${board(room,g.pts,5)}</div>`;
+      ${standings(room,g.pts)}`;
   },
   acts:{
     nAns(){ const v=parseFloat(($('#num').value||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))); if(!isFinite(v)) return toast('اكتب رقم'); submit({ v }); },
@@ -446,14 +490,14 @@ GAMES.who = {
   view(room){
     const g=room.game;
     if (g.phase==='end') return endView(room,'👀 أكثر واحد بيعرف الشلة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
-    const head=`<div class="top"><span class="badge">👀 مين فينا؟</span><span class="pill">${g.i+1}/${g.qs.length}</span></div><div class="q c">${esc(g.qs[g.i])}</div>`;
+    const head=`<div class="top"><span class="badge">👀 مين فينا؟</span><span class="pill">${g.i+1}/${g.qs.length}</span></div><div class="q c">${esc(whoTxt(g.qs[g.i]))}</div>`;
     if (g.phase==='q') { const mine=myIn(room);
       return `${head}${timerHtml(g,g.sec*1000)}<div class="pick">${g.ps.map(p=>`<button class="pbtn ${mine&&mine.v===p?'sel':''}" data-act="wVote" data-arg="${p}" ${mine?'disabled':''}>${P(p).emoji}<br>${esc(P(p).name)}</button>`).join('')}</div>${mine?waitingFor(room,g.ps):''}${hostBtn('skip','⏭️ تخطّي')}`; }
     const cnt=g.cnt||{}, max=Math.max(1,...Object.values(cnt)), votes=g.votes||{};
     const rows=g.ps.filter(p=>cnt[p]).sort((a,b)=>cnt[b]-cnt[a]);
     return `${head}<div class="fx">${rows.map(p=>`<div class="bar"><i style="width:${cnt[p]/max*100}%"></i><span><b>${pname(p)}</b><b>${cnt[p]}</b></span></div>
-      <p class="mut sm" style="margin:0 4px 8px">صوّتلو: ${g.ps.filter(v=>votes[v]&&votes[v].v===p).map(v=>esc(P(v).name)).join('، ')}</p>`).join('')||'<p class="c mut">ما حدا صوّت</p>'}</div>
-      <div class="card">${board(room,g.pts,5)}</div>`;
+      <p class="mut sm" style="margin:0 4px 8px">صوّتلو: ${g.ps.filter(v=>votes[v]&&votes[v].v===p).map(v=>esc(P(v).name)).join(L('، ',', '))}</p>`).join('')||'<p class="c mut">ما حدا صوّت</p>'}</div>
+      ${standings(room,g.pts)}`;
   },
   acts:{ wVote(p){ if(G().phase!=='q'||myIn(S.room)) return; submit({ v:p }); }, skip: skipNow }
 };
@@ -490,17 +534,17 @@ GAMES.spy = {
   view(room){
     const g=room.game, me=(room.sec&&room.sec[S.me.id])||{};
     if (g.phase==='end') {
-      const msg={ guessOk:`الجاسوس عرف المكان (${esc(g.guess)}) وربح! 😈`, guessBad:`الجاسوس خمّن "${esc(g.guess)}" وغلط! 🎉`, caught:'كشفتوا الجاسوس! 🎉', escaped:'الجاسوس هرب منكن! 😈' }[g.how];
-      return endView(room, g.win==='spy'?'😈 ربح الجاسوس':'🎉 ربحت الشلة', `<div class="card c fx"><div class="mut">الجاسوس كان</div><h2>${pname(g.spy)}</h2><div class="mut">المكان</div><h2>📍 ${esc(g.place)}</h2><p>${msg}</p></div>
+      const msg={ guessOk:`الجاسوس عرف المكان (${esc(spyTxt(g.guess))}) وربح! 😈`, guessBad:`الجاسوس خمّن "${esc(spyTxt(g.guess))}" وغلط! 🎉`, caught:'كشفتوا الجاسوس! 🎉', escaped:'الجاسوس هرب منكن! 😈' }[g.how];
+      return endView(room, g.win==='spy'?'😈 ربح الجاسوس':'🎉 ربحت الشلة', `<div class="card c fx"><div class="mut">الجاسوس كان</div><h2>${pname(g.spy)}</h2><div class="mut">المكان</div><h2>📍 ${esc(spyTxt(g.place))}</h2><p>${msg}</p></div>
       ${g.cnt?`<div class="card"><b>التصويت</b>${Object.keys(g.cnt).map(p=>`<div class="ans"><span class="t">${pname(p)}</span><b>${g.cnt[p]}</b></div>`).join('')}</div>`:''}
       <div class="card"><b>⭐ مجموع السهرة</b>${board(room,room.scores)}</div>`);
     }
     const card = `<div class="secret ${S.ui.reveal?'on':''}" data-act="reveal"><div class="mut sm">اضغط لتشوف/تخبّي (لا تخلي حدا يشوف شاشتك)</div>
-      <div class="h" style="margin-top:10px">${me.spy?'<div style="font-size:3rem">🕵️</div><h2>انت الجاسوس!</h2><p class="mut">حاول تعرف المكان من أسئلتهم</p>':`<div style="font-size:3rem">📍</div><h2>${esc(me.place||'')}</h2><p class="mut">في جاسوس بيناتكن!</p>`}</div></div>`;
-    const places=`<details><summary>كل الأماكن الممكنة</summary><div class="places">${arr(g.places).map(p=>`<span>${esc(p)}</span>`).join('')}</div></details>`;
+      <div class="h" style="margin-top:10px">${me.spy?'<div style="font-size:3rem">🕵️</div><h2>انت الجاسوس!</h2><p class="mut">حاول تعرف المكان من أسئلتهم</p>':`<div style="font-size:3rem">📍</div><h2>${esc(spyTxt(me.place||''))}</h2><p class="mut">في جاسوس بيناتكن!</p>`}</div></div>`;
+    const places=`<details><summary>كل الأماكن الممكنة</summary><div class="places">${arr(g.places).map(p=>`<span>${esc(spyTxt(p))}</span>`).join('')}</div></details>`;
     if (g.phase==='play') return `<div class="top"><span class="badge">🕵️ الجاسوس</span></div>${timerHtml(g,g.min*60000)}${card}
       <div class="card"><b>كيف تلعبوا:</b> <span class="mut">اسألوا بعض أسئلة عن المكان بدون ما تفضحوه. يبدأ بالسؤال: </span><b>${pname(g.first)}</b></div>
-      ${me.spy?`<div class="card"><b>عرفت المكان؟</b><select id="spyg" data-keep style="margin:8px 0">${arr(g.places).map(p=>`<option>${esc(p)}</option>`).join('')}</select><button class="btn red" data-act="spyGuess">🎯 خمّن (فرصة وحدة!)</button></div>`:''}
+      ${me.spy?`<div class="card"><b>عرفت المكان؟</b><select id="spyg" data-keep style="margin:8px 0">${arr(g.places).map(p=>`<option value="${esc(p)}">${esc(spyTxt(p))}</option>`).join('')}</select><button class="btn red" data-act="spyGuess">🎯 خمّن (فرصة وحدة!)</button></div>`:''}
       ${places}${hostBtn('spyVote','🗳️ خلصنا — يلا تصويت','teal')}`;
     const mine=myIn(room);
     return `<div class="top"><span class="badge">🗳️ مين الجاسوس؟</span></div>${timerHtml(g,60000)}
@@ -509,7 +553,7 @@ GAMES.spy = {
   },
   acts:{
     reveal(){ S.ui.reveal=!S.ui.reveal; render(); },
-    async spyGuess(){ const v=$('#spyg').value; if(await ask('متأكد؟ "'+v+'" — فرصة وحدة بس')) submit({ g:v }); },
+    async spyGuess(){ const v=$('#spyg').value; if(await ask('متأكد؟ "'+prot(spyTxt(v))+'" — فرصة وحدة بس')) submit({ g:v }); },
     spyVote(){ adv(S.room,{ phase:'vote', endsAt:S.db.now()+60000 }); },
     spyV(p){ if(myIn(S.room)) return; submit({ v:p }); }
   }
@@ -552,10 +596,11 @@ function nahjEval(room){
 }
 GAMES.nahj = {
   icon:'✍️', name:'اسم حيوان نبات جماد', desc:'حرف واحد وكل الفئات — أول واحد بيخلص بيقول ستوب!', min:2,
-  settings(){ return `<label>عدد الجولات</label><select id="s_n" data-keep><option>3</option><option selected>5</option><option>8</option></select>
+  settings(){ return `<label>${L('لغة الحروف والفئات','Letters & categories language')}</label><select id="s_lang" data-keep><option value="ar" ${S.lang!=='en'?'selected':''}>${prot('العربية')}</option><option value="en" ${S.lang==='en'?'selected':''}>English</option></select><label>عدد الجولات</label><select id="s_n" data-keep><option>3</option><option selected>5</option><option>8</option></select>
     <label>الوقت (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>`; },
-  start(){ const n=+C('s_n'), sec=+C('s_t'), letters=fresh('nahj', CONTENT.letters, n);
-    return { letters, i:0, letter:letters[0], cats:CONTENT.nahjCategories, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
+  start(){ const n=+C('s_n'), sec=+C('s_t'), en=C('s_lang')==='en';
+    const letters=fresh(en?'nahjEn':'nahj', en?String(EN.lettersEn||'ABCDEFGHIJKLMNOPRSTW').split(''):CONTENT.letters, n);
+    return { letters, i:0, letter:letters[0], cats:en?(EN.nahjCats||['Name','Animal','Plant','Thing','Country']):CONTENT.nahjCategories, sec, phase:'write', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(room){
     const g=room.game, inp=inputs(room), now=S.db.now();
     if (g.phase==='write') {
@@ -663,7 +708,7 @@ GAMES.mafia = {
     if (g.phase==='end') return endView(room, g.win==='mafia'?'🔪 ربحت المافيا':'🎉 ربحوا المواطنين',
       `<div class="card">${g.ps.map(p=>{ const r=ROLES[(g.roles||{})[p]]; return `<div class="ans"><span class="t">${pname(p)}</span><span>${r.e} ${r.n}</span></div>`; }).join('')}</div><div class="card"><b>⭐ مجموع السهرة</b>${board(room,room.scores)}</div>`);
     const roleCard = `<div class="secret ${S.ui.reveal?'on':''}" data-act="reveal"><div class="mut sm">اضغط لتشوف/تخبّي دورك</div><div class="h" style="margin-top:8px"><div style="font-size:3rem">${R.e}</div><h2>${R.n}</h2><p class="mut sm">${R.d}</p>
-      ${me.role==='mafia'?`<p class="sm">جماعتك: ${arr(me.mates).filter(p=>p!==S.me.id).map(p=>esc(P(p).name)).join('، ')||'انت لحالك'}</p>`:''}
+      ${me.role==='mafia'?`<p class="sm">جماعتك: ${arr(me.mates).filter(p=>p!==S.me.id).map(p=>esc(P(p).name)).join(L('، ',', '))||'انت لحالك'}</p>`:''}
       ${me.role==='detective'&&me.log?`<p class="sm">${Object.values(me.log).map(l=>`${esc(P(l.p).name)}: ${l.m?'🔪 مافيا':'✅ بريء'}`).join(' · ')}</p>`:''}</div></div>`;
     const head=`<div class="top"><span class="badge">🔪 المافيا — يوم ${g.day}</span><span class="pill">${amAlive?'💚 عايش':'👻 ميت'}</span></div>`;
     const mine=myIn(room);
@@ -705,7 +750,7 @@ GAMES.tf = {
   settings(){ return `<div class="row"><div class="grow"><label>عدد الجمل</label><select id="s_n" data-keep>${[5,8,10,12,15,20,25,30].map(v=>`<option ${v==12?'selected':''}>${v}</option>`).join('')}</select></div>
     <div class="grow"><label>الوقت (ثانية)</label><select id="s_t" data-keep>${[5,6,8,10,15,20,30].map(v=>`<option ${v==10?'selected':''}>${v}</option>`).join('')}</select></div></div>`; },
   start(){ const n=+C('s_n'), sec=+C('s_t');
-    const qs=fresh('tf', CONTENT.trueFalse, n).map(x=>({ c:'صح ولا غلط', q:x.q, o:['✔️ صح','❌ غلط'], k:x.t?0:1 }));
+    const qs=fresh('tf', CONTENT.trueFalse, n).map(x=>({ c:'صح ولا غلط', q:x.q, qe:x.qe||null, o:['✔️ صح','❌ غلط'], oe:['✔️ True','❌ False'], k:x.t?0:1 }));
     return { qs, i:0, sec, phase:'q', endsAt:S.db.now()+sec*1000, pts:{} }; },
   tick(r){ return GAMES.trivia.tick(r); },
   view(r){ return GAMES.trivia.view(r); },
@@ -722,12 +767,12 @@ GAMES.bluff = {
   tick(room){
     const g=room.game, inp=inputs(room), now=S.db.now(), q=g.qs[g.i];
     if (g.phase==='write' && (allIn(room,g.ps)||timeUp(g))) {
-      const truthN=normAr(q.a), map={}, opts=[{ t:q.a, by:[], tr:true }];
-      map[truthN]=opts[0];
+      const truthN=normAr(q.a), map={}, opts=[{ t:q.a, te:q.ae||null, by:[], tr:true }];
+      map[truthN]=opts[0]; if (q.ae) map[normAr(q.ae)]=opts[0];
       g.ps.forEach(p=>{ const t=((inp[p]&&inp[p].t)||'').trim(); if(!t) return; const n=normAr(t);
         if (map[n]) { if(!map[n].tr) map[n].by.push(p); return; }
         map[n]={ t, by:[p], tr:false }; opts.push(map[n]); });
-      return adv(room,{ phase:'pick', opts:shuffle(opts).map(o=>({ t:o.t, by:o.by.length?o.by:['-'], tr:o.tr })), endsAt:now+40000 });
+      return adv(room,{ phase:'pick', opts:shuffle(opts).map(o=>({ t:o.t, te:o.te||null, by:o.by.length?o.by:['-'], tr:o.tr })), endsAt:now+40000 });
     }
     if (g.phase==='pick') {
       const opts=arr(g.opts), canPick=g.ps.filter(p=>opts.some(o=>!arr(o.by).includes(p)));
@@ -746,7 +791,7 @@ GAMES.bluff = {
   view(room){
     const g=room.game;
     if (g.phase==='end') return endView(room,'🤥 أكبر كذّاب بالشلة', podium(room,g.pts)+`<div class="card">${board(room,g.pts)}</div>`);
-    const q=g.qs[g.i], qHtml=esc(q.q).replace('___','<span style="color:var(--gold)">_____</span>');
+    const q=g.qs[g.i], qHtml=esc(tx(q.q,q.qe)).replace('___','<span style="color:var(--gold)">_____</span>');
     const head=`<div class="top"><span class="badge">🤥 مين الكذّاب؟</span><span class="pill">${g.i+1}/${g.qs.length}</span></div><div class="q">${qHtml}</div>`;
     const mine=myIn(room);
     if (g.phase==='write') return `${head}${timerHtml(g,g.sec*1000)}
@@ -754,18 +799,18 @@ GAMES.bluff = {
       :`<p class="mut sm">اكتب جواب <b>كذب</b> بس مقنع — كل واحد بيصدّقه بتاخد 5 نقاط 😈</p><input id="bl" data-keep maxlength="40" placeholder="اكتب كذبتك..." autocomplete="off"><button class="btn" data-act="blWrite" style="margin-top:10px">✍️ ثبّت</button>`}${hostBtn('skip','⏭️ تخطّي')}`;
     const opts=arr(g.opts);
     if (g.phase==='pick') return `${head}${timerHtml(g,40000)}<p class="mut sm">وين الجواب الحقيقي؟ (الصح = +10)</p>
-      <div class="opts">${opts.map((o,i)=>{ const own=arr(o.by).includes(S.me.id); return `<button class="pbtn ${mine&&mine.v===i?'sel':''}" style="text-align:right" data-act="blPick" data-arg="${i}" ${mine||own?'disabled':''}>${esc(o.t)}${own?' <span class="mut sm">(كذبتك)</span>':''}</button>`; }).join('')}</div>
+      <div class="opts">${opts.map((o,i)=>{ const own=arr(o.by).includes(S.me.id); return `<button class="pbtn ${mine&&mine.v===i?'sel':''}" style="text-align:start" data-act="blPick" data-arg="${i}" ${mine||own?'disabled':''}>${esc(o.tr?tx(o.t,o.te):o.t)}${own?' <span class="mut sm">(كذبتك)</span>':''}</button>`; }).join('')}</div>
       ${mine?waitingFor(room,g.ps):''}${hostBtn('skip','⏭️ تخطّي')}`;
     const picks=g.picks||{};
     return `${head}<div class="fx">${opts.map((o,i)=>{ const who=g.ps.filter(p=>picks[p]&&picks[p].v===i);
-      return `<div class="ans" style="flex-wrap:wrap;${o.tr?'border:2px solid var(--teal)':''}"><span class="t">${o.tr?'✅ ':'🤥 '}${esc(o.t)}</span>
-      ${o.tr?'<span class="tag t10">الحقيقة</span>':`<span class="mut sm">كتبها: ${arr(o.by).filter(a=>a!=='-').map(a=>esc(P(a).name)).join('، ')}</span>`}
-      ${who.length?`<div class="sm" style="width:100%">${o.tr?'عرفوها':'صدّقوها'}: ${who.map(p=>esc(P(p).name)).join('، ')}</div>`:''}</div>`; }).join('')}</div>
-      <div class="card">${board(room,g.pts,5)}</div>`;
+      return `<div class="ans" style="flex-wrap:wrap;${o.tr?'border:2px solid var(--teal)':''}"><span class="t">${o.tr?'✅ ':'🤥 '}${esc(o.tr?tx(o.t,o.te):o.t)}</span>
+      ${o.tr?'<span class="tag t10">الحقيقة</span>':`<span class="mut sm">كتبها: ${arr(o.by).filter(a=>a!=='-').map(a=>esc(P(a).name)).join(L('، ',', '))}</span>`}
+      ${who.length?`<div class="sm" style="width:100%">${o.tr?'عرفوها':'صدّقوها'}: ${who.map(p=>esc(P(p).name)).join(L('، ',', '))}</div>`:''}</div>`; }).join('')}</div>
+      ${standings(room,g.pts)}`;
   },
   acts:{
     blWrite(){ const t=($('#bl').value||'').trim(); if(!t) return toast('اكتب شي');
-      if (normAr(t)===normAr(G().qs[G().i].a)) return toast('هاد الجواب الصح 😅 اكتب كذبة!');
+      const bq=G().qs[G().i]; if (normAr(t)===normAr(bq.a) || (bq.ae && normAr(t)===normAr(bq.ae))) return toast('هاد الجواب الصح 😅 اكتب كذبة!');
       submit({ t }); },
     blPick(i){ if(myIn(S.room)) return; submit({ v:+i }); },
     skip: skipNow
@@ -776,7 +821,7 @@ GAMES.bluff = {
 GAMES.charades = {
   icon:'🎭', name:'تمثيل وتخمين', desc:'واحد بيمثّل الكلمة اللي عتلفونه والباقي بيخمّنوا بصوت عالي', min:2,
   settings(){ const cats=['الكل',...Object.keys(CONTENT.charades)];
-    return `<label>الفئة</label><select id="s_cat" data-keep>${cats.map(c=>`<option>${c}</option>`).join('')}</select>
+    return `<label>الفئة</label><select id="s_cat" data-keep>${cats.map(c=>`<option value="${esc(c)}">${esc(c==='الكل'?L('الكل','All'):chCat(c))}</option>`).join('')}</select>
     <label>الطريقة</label><select id="s_mode" data-keep><option value="act">🤐 تمثيل بدون حكي</option><option value="talk">🗣️ وصف بالحكي (بدون ما تقول الكلمة)</option></select>
     <label>وقت كل دور (ثانية)</label><select id="s_t" data-keep><option>45</option><option selected>60</option><option>90</option></select>
     <label>كم دور لكل لاعب</label><select id="s_r" data-keep><option selected>1</option><option>2</option></select>`; },
@@ -805,15 +850,15 @@ GAMES.charades = {
       ${amActor?`<button class="btn" data-act="chGo">🎬 ابدأ</button>`:''}${isHost()&&!amActor?hostBtn('chSkipTurn','⏭️ تخطّي هالدور'):''}`;
     if (g.phase==='act') {
       if (amActor) { const others=arr(g.ps).filter(p=>p!==S.me.id);
-        return `${head}${timerHtml(g,g.sec*1000)}<div class="card c"><div class="mut sm">${g.mode==='talk'?'وصّفها بدون ما تقولها':'مثّلها بدون حكي'}</div><div class="big" style="font-size:2.6rem;margin:10px 0">${esc(GAMES.charades.word(room))}</div></div>
+        return `${head}${timerHtml(g,g.sec*1000)}<div class="card c"><div class="mut sm">${g.mode==='talk'?'وصّفها بدون ما تقولها':'مثّلها بدون حكي'}</div><div class="big" style="font-size:2.6rem;margin:10px 0">${esc(chTxt(GAMES.charades.word(room)))}</div></div>
         ${S.ui.chPick?`<h2 class="c">مين عرفها؟</h2><div class="pick">${others.map(p=>`<button class="pbtn" data-act="chGot" data-arg="${p}">${P(p).emoji}<br>${esc(P(p).name)}</button>`).join('')}</div><button class="btn ghost" data-act="chCancel" style="margin-top:8px">رجوع</button>`
         :`<div class="row"><button class="btn teal grow" data-act="chYes">✅ عرفوها</button><button class="btn sec" style="width:auto" data-act="chPass">⏭️ باس</button></div>`}
         <p class="c mut sm">عرفوا ${tl.length} لهلق</p>`; }
       return `${head}${timerHtml(g,g.sec*1000)}<div class="card c"><div style="font-size:3rem">${P(actor).emoji}</div><h2>${esc(P(actor).name)} عم ${g.mode==='talk'?'يوصّف':'يمثّل'}</h2><p class="mut">خمّنوا بصوت عالي! 🗣️</p></div>
-        ${tl.length?`<div class="card"><b>عرفتوا:</b> ${tl.map(x=>esc(x.w)).join(' · ')}</div>`:''}`;
+        ${tl.length?`<div class="card"><b>عرفتوا:</b> ${tl.map(x=>esc(chTxt(x.w))).join(' · ')}</div>`:''}`;
     }
     return `${head}<div class="card c fx"><h2>⏰ خلص الوقت!</h2><p>${esc(P(actor).name)} خلّاكن تعرفوا <b>${tl.length}</b> ${tl.length===1?'كلمة':'كلمات'}</p>
-      ${tl.map(x=>`<div class="ans"><span class="t">${esc(x.w)}</span><span class="sm">${pname(x.by)}</span></div>`).join('')}</div><div class="card">${board(room,g.pts,5)}</div>`;
+      ${tl.map(x=>`<div class="ans"><span class="t">${esc(chTxt(x.w))}</span><span class="sm">${pname(x.by)}</span></div>`).join('')}</div>${standings(room,g.pts)}`;
   },
   acts:{
     chGo(){ const g=G(); S.db.update(rp(),{ 'game/phase':'act', 'game/tl':null, 'game/endsAt':S.db.now()+g.sec*1000, 'game/step':g.step+1 }); },
@@ -849,7 +894,7 @@ function homeSheet(){
   const h=S.ui.home; if(!h) return '';
   let body='';
   if (h.t==='host') { const g=h.game&&GAMES[h.game];
-    body=`<h2>🎉 استضف سهرة</h2><p class="mut sm">${g?`رح تفتح غرفة وتبدأ بـ <b>${g.icon} ${g.name}</b>${h.pack?` — باقة <b>${esc(h.pack)}</b>`:''}`:'رح تفتح غرفة وتعطي الكود لأصحابك'}</p>
+    body=`<h2>🎉 استضف سهرة</h2><p class="mut sm">${g?`رح تفتح غرفة وتبدأ بـ <b>${g.icon} ${g.name}</b>${h.pack?` — باقة <b>${esc(packName(h.pack))}</b>`:''}`:'رح تفتح غرفة وتعطي الكود لأصحابك'}</p>
       ${nameRow()}<button class="btn" data-act="create" style="margin-top:16px">✨ افتح الغرفة</button>`; }
   else if (h.t==='join') {
     body=`<h2>🔑 ادخل لغرفة</h2>${S.ui.qrCode?`<div class="c"><div class="mut sm">كود الغرفة</div><div class="code">${esc(S.ui.qrCode)}</div></div><input id="h_code" type="hidden" value="${esc(S.ui.qrCode)}">`
@@ -862,21 +907,21 @@ function homeSheet(){
       ${h.k==='trivia'?`<p class="mut sm">فيها ${Object.keys(CONTENT.packs).length} باقة أسئلة — شوفها تحت 👇</p>`:''}
       <button class="btn" data-act="hHost" data-arg="${h.k}" style="margin-top:16px">🎉 استضف بهاللعبة</button>`; }
   else if (h.t==='pack') { const p=CONTENT.packs[h.n], qs=CONTENT.trivia.filter(q=>q.c===h.n);
-    body=`<div style="font-size:3rem">${p.i}</div><h2>${esc(h.n)}</h2><p class="mut">${p.d}</p>
-      ${qs.length?`<div class="row wrap" style="gap:6px"><span class="badge">${qs.length} سؤال</span>${[1,2,3].map(d=>`<span class="badge">${DIF[d][1]} ${DIF[d][0]}: ${qs.filter(q=>q.d===d).length}</span>`).join('')}</div><p style="margin:12px 0 4px"><b>أمثلة:</b></p>${shuffle(qs).slice(0,2).map(q=>`<div class="ans"><span class="t">${esc(q.q)}</span></div>`).join('')}`
+    body=`<div style="font-size:3rem">${p.i}</div><h2>${esc(packName(h.n))}</h2><p class="mut">${esc(packDesc(h.n))}</p>
+      ${qs.length?`<div class="row wrap" style="gap:6px"><span class="badge">${qs.length} سؤال</span>${[1,2,3].map(d=>`<span class="badge">${DIF[d][1]} ${DIF[d][0]}: ${qs.filter(q=>q.d===d).length}</span>`).join('')}</div><p style="margin:12px 0 4px"><b>أمثلة:</b></p>${shuffle(qs).slice(0,2).map(q=>`<div class="ans"><span class="t">${esc(tx(q.q,q.qe))}</span></div>`).join('')}`
       :'<p class="sm">هالباقة فاضية بالبداية — أي حدا بالغرفة بيقدر يضيف أسئلة عن الشلة من زر "➕ أضف سؤال".</p>'}
       <button class="btn" data-act="hHost" data-arg="trivia" data-pack="${esc(h.n)}" style="margin-top:16px">🎉 استضف تريفيا بهالباقة</button>`; }
-  return `<div class="sheet" data-act="closeSheet"><div data-stop>${body}<button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إغلاق</button></div></div>`;
+  return `<div class="sheet" data-act="closeSheet"><div data-stop><div style="display:flex;justify-content:flex-end;margin-bottom:-30px"><button class="btn sm sec" data-act="lang" style="width:auto">${S.lang==='en'?prot('عربي'):'English'}</button></div>${body}<button class="btn ghost" data-act="closeSheet" style="margin-top:8px">إغلاق</button></div></div>`;
 }
 function viewHome(){
   const packs=Object.keys(CONTENT.packs);
-  return `<div class="c"><div class="logo">سهرتنا</div><p class="mut" style="margin-top:0">${GAME_ORDER.length} ألعاب و${packs.length} باقة فيها ${CONTENT.trivia.length}+ سؤال — كل واحد من تلفونه، بدون تحميل</p></div>
+  return `<div style="display:flex;justify-content:flex-end"><button class="btn sm sec" data-act="lang" style="width:auto">${S.lang==='en'?prot('عربي'):'English'}</button></div><div class="c"><div class="logo">سهرتنا</div><p class="mut" style="margin-top:0">${GAME_ORDER.length} ألعاب و${packs.length} باقة فيها ${CONTENT.trivia.length}+ سؤال — كل واحد من تلفونه، بدون تحميل</p></div>
   ${S.db.local?`<div class="banner">⚠️ وضع التجربة: بيشتغل بين تبويبات نفس الجهاز بس، وفيك تضيف لاعبين وهميين 🤖 من الصالة.</div>`:''}
   <div class="row" style="margin:14px 0 6px"><button class="btn grow" data-act="hHost">🎉 استضف سهرة</button><button class="btn sec grow" data-act="hJoin">🔑 ادخل بكود</button></div>
   <h2 style="margin-top:22px">🎮 الألعاب</h2>
   <div class="games">${GAME_ORDER.map(k=>{ const g=GAMES[k]; return `<button class="g" data-act="hGame" data-arg="${k}"><div class="gi">${g.icon}</div><b>${g.name}</b><span>${g.desc}</span><span style="margin-top:6px;color:var(--gold)">👥 ${HOW[k].pl}</span></button>`; }).join('')}</div>
   <h2 style="margin-top:22px">📚 باقات الأسئلة</h2><p class="mut sm" style="margin-top:-4px">للعبة التريفيا — المضيف بيختار لحد 10 باقات وبتنخلط الأسئلة منهن</p>
-  <div class="games">${packs.map(n=>{ const p=CONTENT.packs[n], c=packCount(n); return `<button class="g" data-act="hPack" data-arg="${esc(n)}"><div class="gi">${p.i}</div><b>${esc(n)}</b><span>${p.d}</span><span style="margin-top:6px;color:var(--gold)">${c?c+' سؤال':'بتكتبوها انتو'}</span></button>`; }).join('')}</div>
+  <div class="games">${packs.map(n=>{ const p=CONTENT.packs[n], c=packCount(n); return `<button class="g" data-act="hPack" data-arg="${esc(n)}"><div class="gi">${p.i}</div><b>${esc(packName(n))}</b><span>${esc(packDesc(n))}</span><span style="margin-top:6px;color:var(--gold)">${c?c+' سؤال':'بتكتبوها انتو'}</span></button>`; }).join('')}</div>
   <div class="card" style="margin-top:22px"><b>⭐ النقاط موحّدة بكل الألعاب</b>
     <p class="sm" style="margin:6px 0 0;line-height:1.8">✅ نجاح (جواب صح، فوز، تخمين صح) = <b>10</b><br>⚡ بونص (الأسرع، الجواب الدقيق، كل حدا صدّق كذبتك) = <b>5</b><br>✍️ تريفيا بالكتابة: الترتيب حسب السرعة — الأول 5 × عدد اللاعبين، وكل ترتيب بعده أقل بـ 5<br>نقاط كل لعبة بتنجمع لمجموع السهرة.</p></div>
   <p class="c mut sm" style="margin-top:24px">سهرتنا — مجانية وللشلة 💛</p>
@@ -885,9 +930,9 @@ function viewHome(){
 function viewLobby(){
   const room=S.room, ps=pids(room).sort((a,b)=>room.players[a].t-room.players[b].t), host=room.host, hostOn=room.players[host]&&room.players[host].on;
   const link=location.origin+location.pathname+'?r='+S.code;
-  return `<div class="top"><span class="pill">${S.me.emoji} ${esc(S.me.name)}</span><button class="btn sm sec" data-act="leave">خروج</button></div>
+  return `<div class="top"><span class="pill">${S.me.emoji} ${esc(S.me.name)}</span><span class="row" style="gap:6px"><button class="btn sm sec" data-act="lang" style="width:auto">${S.lang==='en'?prot('عربي'):'English'}</button><button class="btn sm sec" data-act="leave">خروج</button></span></div>
   <div class="card c"><div class="mut sm">كود الغرفة</div><div class="code">${S.code}</div>
-    <div class="row" style="margin-top:8px"><button class="btn sm sec grow" data-act="share">📤 شارك الرابط</button><a class="btn sm sec grow" style="text-decoration:none" target="_blank" href="https://wa.me/?text=${encodeURIComponent('تعا العب معنا بسهرتنا 🎉 '+link)}">واتساب</a><button class="btn sm sec grow" data-act="qr">QR</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm sec grow" data-act="share">📤 شارك الرابط</button><a class="btn sm sec grow" style="text-decoration:none" target="_blank" href="https://wa.me/?text=${encodeURIComponent(L('تعا العب معنا بسهرتنا 🎉 ','Come play with us on Sahratna 🎉 ')+link)}">واتساب</a><button class="btn sm sec grow" data-act="qr">QR</button></div>
     ${S.ui.qr?'<div id="qr"></div>':''}</div>
   <div class="card"><div class="top"><b>الشلة (${ps.length})</b><span class="mut sm">⭐ نقاط السهرة</span></div><div class="players">
     ${ps.map(p=>{ const pl=room.players[p]; return `<div class="pl ${p===S.me.id?'me':''} ${pl.on?'':'off'}"><span class="e">${pl.emoji}</span><span class="n">${esc(pl.name)} ${p===host?'👑':''}</span><span class="s">${(room.scores&&room.scores[p])||0}</span>${isHost()&&p!==S.me.id?`<button class="x" data-act="kick" data-arg="${p}">✕</button>`:''}</div>`; }).join('')}
@@ -926,7 +971,7 @@ function render(){
   if (html===S.lastHtml) return tickTimers();
   const sk = (S.room&&S.room.game) ? 'g'+S.room.game.step : 'x'+(S.code||'');
   const same = sk===S.lastSk; S.lastSk=sk;
-  S.lastHtml=html; app.innerHTML=html;
+  S.lastHtml=html; app.innerHTML=tr(html);
   if (same) for (const id in keep) { const el=document.getElementById(id); if (el && el.matches('[data-keep]')) el.value=keep[id]; }
   if (focus && same) { const el=document.getElementById(focus.id); if (el) { el.focus(); try{ el.setSelectionRange(focus.s,focus.e); }catch(e){} } }
   if (S.ui.qr && window.qrcode && $('#qr')) { const q=qrcode(0,'M'); q.addData(location.origin+location.pathname+'?r='+S.code); q.make(); $('#qr').innerHTML=q.createImgTag(5,8); }
@@ -939,6 +984,7 @@ const ACTS = {
   hJoin(){ S.ui.qrCode=null; S.ui.home={ t:'join' }; render(); },
   hGame(k){ S.ui.home={ t:'game', k }; render(); },
   hPack(n){ S.ui.home={ t:'pack', n }; render(); },
+  lang(){ S.lang=S.lang==='en'?'ar':'en'; localStorage.setItem('sahra_lang',S.lang); applyLang(); S.lastHtml=''; render(); },
   emoji(){ const i=EMOJIS.indexOf(S.me.emoji); S.me.emoji=EMOJIS[(i+1)%EMOJIS.length]; saveMe(); render(); },
   async create(){
     if (!readName()) return;
@@ -957,9 +1003,9 @@ const ACTS = {
     S.ui.home=null; enter(code);
   },
   leave(){ if(S.code&&S.room&&S.room.players&&S.room.players[S.me.id]) S.db.set(`${rp()}/players/${S.me.id}/on`,false); IDS.removeItem('sahra_room'); location.href=location.pathname; },
-  share(){ const link=location.origin+location.pathname+'?r='+S.code; if(navigator.share && !S.db.local) navigator.share({ title:'سهرتنا', text:'تعا العب معنا 🎉', url:link }).catch(()=>{}); else { try{ navigator.clipboard.writeText(link).then(()=>toast('انسخ الرابط ✔️'),()=>toast(link)); }catch(e){ toast(link); } } },
+  share(){ const link=location.origin+location.pathname+'?r='+S.code; if(navigator.share && !S.db.local) navigator.share({ title:L('سهرتنا','Sahratna'), text:L('تعا العب معنا 🎉','Come play with us 🎉'), url:link }).catch(()=>{}); else { try{ navigator.clipboard.writeText(link).then(()=>toast('انسخ الرابط ✔️'),()=>toast(link)); }catch(e){ toast(link); } } },
   qr(){ S.ui.qr=!S.ui.qr; render(); },
-  async kick(p){ if(await ask('تطلّع '+P(p).name+'؟')) S.db.remove(`${rp()}/players/${p}`); },
+  async kick(p){ if(await ask('تطلّع '+prot(P(p).name)+'؟')) S.db.remove(`${rp()}/players/${p}`); },
   takeHost(){ S.db.set(`${rp()}/host`, S.me.id); },
   async resetScores(){ if(await ask('تصفير نقاط السهرة للكل؟')) S.db.remove(`${rp()}/scores`); },
   pick(k){ S.ui.sheet=k; render(); },
@@ -1058,6 +1104,7 @@ setInterval(()=>{
 }, 300);
 
 (async function boot(){
+  mergeEN(); applyLang();
   try { S.me=JSON.parse(IDS.getItem('sahra_me')); } catch {}
   if (!S.me||!S.me.id) { S.me={ id:uid(), name:'', emoji:EMOJIS[rnd(EMOJIS.length)] }; saveMe(); }
   try { S.db = window.FIREBASE_CONFIG ? await FireDB(window.FIREBASE_CONFIG) : LocalDB(); }
